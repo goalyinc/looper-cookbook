@@ -1,6 +1,6 @@
 # tutorials/
 
-The tutorials as Jupyter notebooks, the Tutorials tab of
+The tutorials as Jupyter notebooks, the docs site's Tutorials tab, from
 <https://looper.goaly.ai/wiki/tutorials.html>. Start at `index.md`: what you
 need, then each tutorial by level, with what it teaches and what to read
 first.

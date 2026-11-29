@@ -57,8 +57,8 @@ data, another model, full-weight training.
 | Path | What it holds |
 |---|---|
 | `looper_cookbook/` | The package: the message formatters, the SFT and RL loops (`train_sft.py`, `train_rl.py`), environments, sandboxes, episode sessions and verifiers, the recipes and example data. Each subpackage's README shows its components in use |
-| `tutorials/` | The tutorials as Jupyter notebooks, the Tutorials tab's pages |
-| `docs/` | The Cookbook tab's pages |
+| `tutorials/` | The tutorials as Jupyter notebooks, the docs site's Tutorials tab |
+| `docs/` | The docs site's pages on the library, the Get Started tab's "Training Toolkit" section; the guides to SFT and RL with the cookbook, in the Tutorials tab; and the recipes, the Recipes tab |
 
 ## Writing your own loop
 

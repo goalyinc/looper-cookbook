@@ -1,7 +1,9 @@
 # docs/
 
-The cookbook's user pages, the Cookbook tab of
-<https://looper.goaly.ai/wiki/cookbook.html>.
+The cookbook's user pages, in the docs site at
+<https://looper.goaly.ai/wiki/cookbook.html>: the library's pages in the
+Get Started tab, under "Training Toolkit"; the guides to SFT and RL with the
+cookbook in the Tutorials tab; and the recipes, the Recipes tab.
 
 | File | What it holds |
 |---|---|

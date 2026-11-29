@@ -277,7 +277,7 @@ The loop doesn't check sizes for you. If something doesn't fit, Looper refuses i
 ## What the loop leaves to you
 
 - **The run,** created with its `TrainingConfig`, which sets the model, LoRA or every parameter, its sizes and its optimizer.
-- **The run's sampler,** from [`TrainingClient.create_sampling_client`](../../sdk/docs/api-reference.md#trainingclientcreate_sampling_client).
+- **The run's sampler,** from [`TrainingClient.create_sampling_client`](../../sdk/docs/api-training.md#trainingclientcreate_sampling_client).
 - **The tasks,** including held-out tasks for evaluation.
 - **The final save,** after `train` returns. It takes two lines.
 - **Recording results.** The loop writes no files. Save what you need from each report in `on_step`.
