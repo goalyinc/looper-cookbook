@@ -1,6 +1,6 @@
 # Reinforcement learning
 
-The cookbook's RL loops run reinforcement learning for you. You give them a list of tasks and a way to score answers, and they handle the rest. They generate answers, score them, train on the scores, and send the new weights back to the sampler. [How training works](../../server/docs/how-training-works.md) explains RL itself, and [What you build](../../server/docs/what-you-build.md) explains how to use parts of the cookbook and choose which parts to build yourself.
+The cookbook's RL loops run reinforcement learning for you. You give them a list of tasks and a way to score answers, and they handle the rest. They generate answers, score them, train on the scores, and send the new weights back to the sampler. [How RL works](../../server/docs/how-rl-works.md) explains RL itself, and [What you build](../../server/docs/what-you-build.md) explains how to use parts of the cookbook and choose which parts to build yourself.
 
 There are two loops:
 

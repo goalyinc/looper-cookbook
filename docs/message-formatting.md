@@ -28,7 +28,7 @@ Words used on this page:
 | **Message** | One entry in a conversation, such as the user's question or the model's reply. |
 | **Turn** | One message from the assistant, which is what the model writes in one go. |
 | **Prompt** | The token ids the sampler is given. They hold the conversation so far, then the start of the next assistant turn. |
-| **Datum** | One training example, made of token ids plus a weight for each. See [Prepare data](../../server/docs/training.md#prepare-data). |
+| **Datum** | One training example, made of token ids plus a weight for each, and, for RL, the answer's reward, group and logprobs. See [Prepare data](../../server/docs/training.md#prepare-data). |
 | **Target** | A token the model is trained to write, with weight 1. The rest of a datum is context, with weight 0. |
 | **End token** | The special token that ends a turn, such as `<|im_end|>`. The sampler stops on it. |
 | **Reasoning** | The thinking a reasoning model writes before its answer. It's kept apart from the answer as `reasoning_content`. |

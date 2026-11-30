@@ -1,6 +1,6 @@
 # SFT with the cookbook
 
-This page takes you from a file of your own examples to a fine-tuned model you can try, using the cookbook. It's the place to start if you want to run supervised fine-tuning (SFT) without writing the training loop yourself.
+This page takes you from a file of your own examples to a fine-tuned model you can try, using the cookbook. It's the place to start if you want to run supervised fine-tuning (SFT) without writing the training loop yourself. [How SFT works](../../server/docs/how-sft-works.md) explains what SFT does, if it's new to you.
 
 There are two ways to run it, and both use the same loop underneath:
 

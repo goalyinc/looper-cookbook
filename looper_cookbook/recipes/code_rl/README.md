@@ -105,3 +105,9 @@ The problems come from [`agentica-org/DeepCoder-Preview-Dataset`](https://huggin
 - **Problems with several right answers** can't be scored by comparing outputs. That would need a checker for each problem, which the dataset doesn't have.
 - **A solution that starts with a `from __future__` import** fails, because the added imports come before it.
 - **A pool of ready sandboxes.** Every attempt starts its own containers.
+
+## Where to go next
+
+- [Recipes](../../../docs/recipes.md): the other recipes, and how to run them on your own data.
+- [Verifiers](../../../docs/verifiers.md): how an answer is scored, and how to write your own scoring.
+- [Environments](../../../docs/environments.md) and [Sandboxes](../../../docs/sandboxes.md): where the model's tool calls run.

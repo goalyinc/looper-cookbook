@@ -148,7 +148,7 @@ For any other measurement, call the sampling client yourself, and do your own ar
 
 No recipe checks its own result yet. Compare the baseline with the last report it prints.
 
-## Next steps
+## Where to go next
 
 - [Reinforcement learning](reinforcement-learning.md) evaluates between its steps.
 - [Verifiers](verifiers.md) score each attempt.

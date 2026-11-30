@@ -1,5 +1,7 @@
 # Recipes
 
+New to Looper, or haven't set it up yet? Start with [Introduction to Looper](../../server/docs/overview.md) and the [Quickstart](../../server/docs/quickstart.md).
+
 A recipe is a ready-to-run script for a complete training or sampling job. It loads the data, trains or samples, and saves the result. Recipes are useful in two ways:
 
 - **Run one as it is,** to see a cookbook loop working end to end, or to check that your API key and setup work.
@@ -66,7 +68,7 @@ LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.rl_basic --data looper_c
 
 No recipe checks its own result yet. Read the loss or the reward it prints and, for `rl_basic`, the held-out score before and after training. [Evaluation](evaluation.md#reading-the-numbers) explains how to read them.
 
-## Next steps
+## Where to go next
 
 - [Code RL](../looper_cookbook/recipes/code_rl/README.md) is the recipe that uses an environment and a verifier.
 - [Supervised learning](supervised-learning.md) and [Reinforcement learning](reinforcement-learning.md) are the loops the recipes call.

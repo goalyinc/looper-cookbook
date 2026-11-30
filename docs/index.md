@@ -65,7 +65,7 @@ python -m looper_cookbook.recipes.sampling_basic --help
 
 You need to set `LOOPER_API_KEY` to call Looper. The examples on these pages that only build prompts, datums and tasks run on your machine, without a key.
 
-## Next steps
+## Where to go next
 
 - [The tutorials](../tutorials/index.md) take you from a first sample to these loops.
 - [The SDK reference](../../sdk/docs/api-reference.md) lists every client, value and error the loops use.

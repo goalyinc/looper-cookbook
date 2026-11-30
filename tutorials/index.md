@@ -1,5 +1,7 @@
 # Tutorials
 
+New to Looper, or haven't set it up yet? Start with [Introduction to Looper](../../server/docs/overview.md) and the [Quickstart](../../server/docs/quickstart.md).
+
 The tutorials are Jupyter notebooks that teach Looper one step at a time, from asking a model a first question to training with the cookbook's loops. Each one is both a page here, which shows what a real run printed under each cell, and a notebook you can run yourself.
 
 ## Before you start
@@ -50,7 +52,7 @@ Train on your own data with the cookbook's SFT and RL loops.
 | 301 | [The SFT loop](301_sft_loop.ipynb) | Fine-tune on a file of conversations with the message formatter and `train_sft.train`, with a learning rate that lowers as training goes, then sample the trained model | 103, 201 |
 | 302 | [The RL loop](302_rl_loop.ipynb) | Turn math problems into tasks, each with a verifier, keep some aside to measure with, and train with `train_rl.train`, measuring the model before and after | 104, 301 |
 
-## Next steps
+## Where to go next
 
 - [The cookbook](../docs/index.md): the loops, message formatters and recipes these tutorials use.
 - [Training](../../server/docs/training.md) and [Sampling](../../server/docs/sampling.md): every call the tutorials make, in full.

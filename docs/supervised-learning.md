@@ -1,6 +1,6 @@
 # Supervised learning
 
-Supervised fine-tuning (SFT) trains a model on examples of what it should write. You give it conversations with good assistant replies, and the model learns to write replies like them. For example, if your conversations ask about animals and the replies always list the animal's habitat, diet and a fun fact, the trained model learns to answer in that shape.
+Supervised fine-tuning (SFT) trains a model on examples of what it should write. You give it conversations with desired assistant replies, and the model learns to write replies like them. For example, if your conversations ask about animals and the replies always list the animal's habitat, diet and a fun fact, the trained model learns to answer in that shape.
 
 The cookbook's SFT loop, `looper_cookbook.train_sft`, runs this training for you. You provide the conversations and create the training run. The cookbook turns the conversations into training data, and runs the optimizer steps.
 

@@ -1,6 +1,6 @@
 # Verifiers
 
-A verifier scores the model's answers. In RL, the model writes several answers to each question, and the verifier gives each one a **reward**: a number that says how good it was. The model then learns to write more answers like the high-scoring ones. In the arithmetic example from [How training works](../../server/docs/how-training-works.md), the verifier is the part that checks whether an answer says 84, and gives it 1 if so and 0 if not.
+A verifier scores the model's answers. In RL, the model writes several answers to each question, and the verifier gives each one a **reward**: a number that says how good it was. The model then learns to write more answers like the high-scoring ones. In the arithmetic example from [How RL works](../../server/docs/how-rl-works.md), the verifier is the part that checks whether an answer says 84, and gives it 1 if so and 0 if not.
 
 This page shows where a verifier goes and what one looks like, then the two verifiers the cookbook comes with, and then how to write your own.
 

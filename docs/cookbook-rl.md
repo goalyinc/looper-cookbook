@@ -2,7 +2,7 @@
 
 This page takes you from a file of your own problems to a model trained with reinforcement learning (RL), using the cookbook. It's the place to start if you want to run RL without writing the training loop yourself.
 
-In RL, you don't give the model example answers. You give it problems, and a way to check its answers. The model writes several answers to each problem, each answer gets a score, called its **reward**, and the model learns to write answers like the ones that scored well. [How training works](../../server/docs/how-training-works.md) explains this in more detail.
+In RL, you don't give the model example answers. You give it problems, and a way to check its answers. The model writes several answers to each problem, each answer gets a score, called its **reward**, and the model learns to write answers like the ones that scored well. [How RL works](../../server/docs/how-rl-works.md) explains this in more detail.
 
 There are two ways to run it, and both use the same loop underneath:
 
