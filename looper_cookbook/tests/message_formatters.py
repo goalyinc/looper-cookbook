@@ -2,6 +2,7 @@
 hand, with the model's real tokenizer::
 
     python -m looper_cookbook.tests.message_formatters qwen3_5 Qwen/Qwen3.5-9B
+    python -m looper_cookbook.tests.message_formatters qwen3_6 Qwen/Qwen3.6-35B-A3B
     python -m looper_cookbook.tests.message_formatters muse_glimmer /path/to/tokenizer --data FILE
 
 The formatters are written by hand, so this is what shows that one writes
@@ -58,6 +59,7 @@ from looper_cookbook.message_formatters.muse_glimmer import (
 )
 from looper_cookbook.message_formatters.qwen3 import Qwen3MessageFormatter
 from looper_cookbook.message_formatters.qwen3_5 import Qwen3_5MessageFormatter
+from looper_cookbook.message_formatters.qwen3_6 import Qwen3_6MessageFormatter
 from looper_cookbook.message_formatters.qwen3_8 import REASONING_EFFORTS, Qwen3_8MessageFormatter
 
 Conversation = dict[str, Any]
@@ -67,6 +69,13 @@ Conversation = dict[str, Any]
 FAMILIES: dict[str, tuple[type[MessageFormatter], list[dict[str, Any]]]] = {
     "qwen3": (Qwen3MessageFormatter, [{"enable_thinking": on} for on in (True, False)]),
     "qwen3_5": (Qwen3_5MessageFormatter, [{"enable_thinking": on} for on in (True, False)]),
+    "qwen3_6": (
+        Qwen3_6MessageFormatter,
+        [
+            {"enable_thinking": on, "preserve_thinking": keep}
+            for on, keep in itertools.product((True, False), (True, False))
+        ],
+    ),
     "qwen3_8": (
         Qwen3_8MessageFormatter,
         [

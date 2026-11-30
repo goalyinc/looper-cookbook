@@ -64,7 +64,7 @@ the asynchronous loop.
 
 | Path | What it holds |
 |---|---|
-| [message_formatters/](message_formatters/README.md) | The message formatters, one per model family: Qwen3, Qwen3.5, Qwen3.8 and Muse Glimmer. Conversations of chat messages become generation prompts and a datum per assistant turn, the turn alone as targets; sampled turns parse back into messages, with their reasoning and tool calls; `targets` is the text a datum trains. `models.py` names each served model's formatter |
+| [message_formatters/](message_formatters/README.md) | The message formatters, one per model family: Qwen3, Qwen3.5, Qwen3.6, Qwen3.8 and Muse Glimmer. Conversations of chat messages become generation prompts and a datum per assistant turn, the turn alone as targets; sampled turns parse back into messages, with their reasoning and tool calls; `targets` is the text a datum trains. `models.py` names each served model's formatter |
 | [environments/](environments/README.md) | Where a model's actions run: the `Environment` contract, with `tools`, `step`, `sandbox` and `close`; and two example environments, `BashEnvironment`, a shell, and `CodingEnvironment`, which checks a Python program against a problem's tests |
 | [sandboxes/](sandboxes/README.md) | Where commands run: the `Sandbox` contract, with `run` and `close`; `LocalSandbox`, processes of this machine, and `DockerSandbox`, a container. An environment that runs commands takes one as its argument |
 | [verifiers/](verifiers/README.md) | What scores a finished episode: the `Verifier` contract, one call that returns a `Score`; `FinalNumber`, a final number matched exactly, and `CodeTestsVerifier`, a program run against hidden tests in a sandbox of its own |

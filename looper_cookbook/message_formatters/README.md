@@ -57,7 +57,8 @@ refuses.
 | `base.py` | `MessageFormatter`, the contract: `build_generation_prompt`, `build_supervised_examples` with a datum per assistant turn, `parse_response`, `stop_token_ids`, `continue_prompt`, which adds tool replies after an episode's tokens, and `targets`. A subclass writes text, `format_prompt`, `format_response`, `parse_text` and `format_continuation`, and the base tokenizes it. Also what the formats share: reading a message's content and a tool call's arguments, and reading an argument's text as the type its tool's schema declares |
 | `qwen3.py` | `Qwen3MessageFormatter`: ChatML turns, `<think>` blocks, tool calls as JSON, `enable_thinking` |
 | `qwen3_5.py` | `Qwen3_5MessageFormatter`, over Qwen3's: trimmed content, a `<think>` block the prompt opens, tool calls as `<function=…>` and `<parameter=…>` blocks |
-| `qwen3_8.py` | `Qwen3_8MessageFormatter`, over Qwen3.5's: `reasoning_effort`, reasoning kept in history with `preserve_thinking`, arguments as JSON |
+| `qwen3_6.py` | `Qwen3_6MessageFormatter`, over Qwen3.5's: reasoning kept in history with `preserve_thinking`, arguments as JSON |
+| `qwen3_8.py` | `Qwen3_8MessageFormatter`, over Qwen3.6's: `reasoning_effort`, `preserve_thinking` on by default, reasoning from `reasoning_content` alone |
 | `muse_glimmer.py` | `MuseGlimmerMessageFormatter`: the ATEM protocol, with `to=self` reasoning, `to=<tool>` calls and `<|eot|>` ending a turn; `reasoning_strength` and `current_date` |
 | `models.py` | `MESSAGE_FORMATTERS`, the formatter of each model Looper serves, and `message_formatter(model, tokenizer)`, which a recipe calls with its `--model` |
 | `unit_tests/` | Each format's tokens in each case, over small byte-level tokenizers built offline (`tokenizers.py`). They use no chat template |

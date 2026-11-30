@@ -52,7 +52,8 @@ Each model family's formatter is also a class in `looper_cookbook.message_format
 
 | Models | Formatter | Settings |
 |---|---|---|
-| `Qwen/Qwen3.5-4B`, `Qwen/Qwen3.5-9B`, `Qwen/Qwen3.5-35B-A3B` | `qwen3_5.Qwen3_5MessageFormatter` | `enable_thinking` |
+| `Qwen/Qwen3.5-4B`, `Qwen/Qwen3.5-9B` | `qwen3_5.Qwen3_5MessageFormatter` | `enable_thinking` |
+| `Qwen/Qwen3.6-35B-A3B` | `qwen3_6.Qwen3_6MessageFormatter` | `enable_thinking`, `preserve_thinking` |
 | `Qwen/Qwen3.8-27B` | `qwen3_8.Qwen3_8MessageFormatter` | `enable_thinking`, `reasoning_effort`, `preserve_thinking` |
 | `meta-models/Muse-Glimmer-30B` | `muse_glimmer.MuseGlimmerMessageFormatter` | `reasoning_strength`, `current_date` |
 | Qwen3's thinking models, such as `Qwen/Qwen3-8B` | `qwen3.Qwen3MessageFormatter` | `enable_thinking` |
@@ -210,7 +211,7 @@ for datum in formatter.build_supervised_examples(messages, tools, max_seq_len=20
 Things to know:
 
 - **A call's arguments are a mapping.** A JSON string, as chat APIs send them, is decoded.
-- **Each argument has the type its tool declares.** Qwen3.5, Qwen3.8 and Muse Glimmer write a string as it is and anything else as JSON, so the text `42` could be either a number or a string. Given the tools, `parse_response` reads it as the type the parameter's schema says. Text that doesn't fit its type stays text.
+- **Each argument has the type its tool declares.** Qwen3.5, Qwen3.6, Qwen3.8 and Muse Glimmer write a string as it is and anything else as JSON, so the text `42` could be either a number or a string. Given the tools, `parse_response` reads it as the type the parameter's schema says. Text that doesn't fit its type stays text.
 - **Without the tools, every argument is the text the model wrote.** Nothing is guessed, and the message formats back to exactly the turn that was sampled. Qwen3 writes a call as JSON, which carries its own types.
 - **A call that can't be read stays in the content.** The message then has no `tool_calls`, and nothing the model wrote is lost. Your environment decides what a broken call is worth.
 - **A tool's reply is a message with the role `tool`.** Give it the tool's `name`, because Muse Glimmer's format writes it. A `tool_call_id` that matches a call's `id` also names the tool.
@@ -221,6 +222,7 @@ Things to know:
 Reasoning models can think before they answer. Each family has its own settings for this. Whatever you choose, train and sample the model with the same settings.
 
 - **Qwen.** With `enable_thinking=True`, the default, the model is prompted to reason before it answers, and a turn's `reasoning_content` is part of what it's trained on. A turn without reasoning trains an empty reasoning block. With `enable_thinking=False`, the prompt closes an empty reasoning block itself, and the answer follows it. Use this for conversations without reasoning, and sample the trained model the same way.
+- **Qwen3.6** also takes `preserve_thinking`. With it on, every earlier turn keeps its reasoning in the prompt. Off, the default, only the turns after the last user message do, as in Qwen3.5.
 - **Qwen3.8** also takes `reasoning_effort`, which can be `"xhigh"` (the default), `"medium"` or `"low"`. `xhigh` and `low` each add an instruction to the system turn. It keeps every earlier turn's reasoning in the prompt, unless you set `preserve_thinking=False`.
 - **Muse Glimmer** can't turn reasoning off. `reasoning_strength` can be `"low"`, `"medium"`, `"high"` (the default) or `"xhigh"`, and the system turn states it. Without a system message, the format writes a default one that includes the current date. Set `current_date` to get the same tokens on any day.
 
@@ -284,7 +286,7 @@ Some conversations can't be written in a model's format. Rather than build a wro
 - **A turn that starts past `max_seq_len`.** A turn that only ends past it is cut off there instead. The datum keeps the start of the turn, so the context the model learns from stays the same.
 - **A conversation with no assistant turn,** since there's nothing in it to train. Also, for Qwen models, an assistant turn with no user message before it.
 - **Content that isn't text.** The formatters only write text.
-- **A second system message,** for Qwen3.5 and Qwen3.8.
+- **A second system message,** for Qwen3.5, Qwen3.6 and Qwen3.8.
 - **A tool's reply that doesn't name its tool,** for Muse Glimmer. Also a message with Muse Glimmer's own `recipient` or `end_turn` fields.
 - **A tokenizer from another model,** when you build the formatter.
 - **Anything other than a tool's reply, passed to `continue_prompt`.** After a new user message, Qwen3 and Qwen3.5 write the earlier turns without their reasoning, so the sampled tokens couldn't stay as they are. Start a new prompt with `build_generation_prompt` instead.

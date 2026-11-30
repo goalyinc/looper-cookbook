@@ -15,6 +15,7 @@ from looper_cookbook.message_formatters.base import MessageFormatter
 from looper_cookbook.message_formatters.muse_glimmer import MuseGlimmerMessageFormatter
 from looper_cookbook.message_formatters.qwen3 import Qwen3MessageFormatter
 from looper_cookbook.message_formatters.qwen3_5 import Qwen3_5MessageFormatter
+from looper_cookbook.message_formatters.qwen3_6 import Qwen3_6MessageFormatter
 from looper_cookbook.message_formatters.qwen3_8 import Qwen3_8MessageFormatter
 
 __all__ = ["MESSAGE_FORMATTERS", "message_formatter"]
@@ -22,7 +23,7 @@ __all__ = ["MESSAGE_FORMATTERS", "message_formatter"]
 MESSAGE_FORMATTERS: Mapping[str, type[MessageFormatter]] = {
     "Qwen/Qwen3.5-4B": Qwen3_5MessageFormatter,
     "Qwen/Qwen3.5-9B": Qwen3_5MessageFormatter,
-    "Qwen/Qwen3.5-35B-A3B": Qwen3_5MessageFormatter,
+    "Qwen/Qwen3.6-35B-A3B": Qwen3_6MessageFormatter,
     "Qwen/Qwen3.8-27B": Qwen3_8MessageFormatter,
     "meta-models/Muse-Glimmer-30B": MuseGlimmerMessageFormatter,
 }

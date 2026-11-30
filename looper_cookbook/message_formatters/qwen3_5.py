@@ -1,5 +1,4 @@
-"""Qwen3.5's message format: ``Qwen/Qwen3.5-4B``,
-``Qwen/Qwen3.5-9B`` and ``Qwen/Qwen3.5-35B-A3B``.
+"""Qwen3.5's message format: ``Qwen/Qwen3.5-4B`` and ``Qwen/Qwen3.5-9B``.
 
 It is Qwen3.5's chat template written out, from `Qwen3.5-9B's
 chat_template.jinja

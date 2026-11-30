@@ -3,29 +3,26 @@
 It is Qwen3.8's chat template written out, from `Qwen3.8-27B's
 chat_template.jinja
 <https://huggingface.co/Qwen/Qwen3.8-27B/blob/main/chat_template.jinja>`_.
-It keeps Qwen3.5's format (``qwen3_5.py``) and changes these parts:
+It keeps Qwen3.6's format (``qwen3_6.py``) and changes these parts:
 
 - **Reasoning effort.** With thinking on, ``xhigh`` and ``low`` each put an
   instruction at the start of the system turn, making one when the
   conversation has none. ``medium`` puts none.
-- **Reasoning is kept in history.** Every assistant turn has its ``<think>``
-  block, wherever it stands, unless ``preserve_thinking`` is off; then only
-  the turns after the last user question do, as in Qwen3.5.
+- **Reasoning is kept in history by default:** ``preserve_thinking`` is on
+  unless it is set off.
 - **Reasoning comes from ``reasoning_content`` alone.** A ``<think>`` block
   written inline in a message's content stays content.
-- **A tool call's argument** that is not a string is JSON: ``true`` and
-  ``null``, where Qwen3.5 writes ``True`` and ``None``.
 - **An empty system message** writes no system turn.
 """
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from typing import Any
 
 from looper_cookbook.message_formatters.base import Message, Tool, reasoning_content
-from looper_cookbook.message_formatters.qwen3_5 import Qwen3_5MessageFormatter, tools_text
+from looper_cookbook.message_formatters.qwen3_5 import tools_text
+from looper_cookbook.message_formatters.qwen3_6 import Qwen3_6MessageFormatter
 
 __all__ = ["REASONING_EFFORTS", "Qwen3_8MessageFormatter"]
 
@@ -44,7 +41,7 @@ REASONING_EFFORTS = {
 }
 
 
-class Qwen3_8MessageFormatter(Qwen3_5MessageFormatter):
+class Qwen3_8MessageFormatter(Qwen3_6MessageFormatter):
     """Qwen3.8's format.
 
     Args:
@@ -65,14 +62,15 @@ class Qwen3_8MessageFormatter(Qwen3_5MessageFormatter):
         reasoning_effort: str = "xhigh",
         preserve_thinking: bool = True,
     ) -> None:
-        super().__init__(tokenizer, enable_thinking=enable_thinking)
+        super().__init__(
+            tokenizer, enable_thinking=enable_thinking, preserve_thinking=preserve_thinking
+        )
         if reasoning_effort not in REASONING_EFFORTS:
             raise ValueError(
                 f"reasoning_effort is {reasoning_effort!r}; Qwen3.8 has "
                 f"{', '.join(REASONING_EFFORTS)}"
             )
         self.reasoning_effort = reasoning_effort
-        self.preserve_thinking = preserve_thinking
 
     def _system(self, messages: list[Message], tools: Sequence[Tool] | None) -> str:
         instruction = REASONING_EFFORTS[self.reasoning_effort] if self.enable_thinking else ""
@@ -82,9 +80,3 @@ class Qwen3_8MessageFormatter(Qwen3_5MessageFormatter):
 
     def _reasoning_and_content(self, message: Message) -> tuple[str, str]:
         return reasoning_content(message), self._content(message)
-
-    def _keeps_thinking(self, after_query: bool) -> bool:
-        return self.preserve_thinking or after_query
-
-    def _argument(self, value: Any) -> str:
-        return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
