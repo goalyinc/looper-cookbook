@@ -138,8 +138,21 @@ This assumes you've already created `training_client`, as [Create a training cli
 
 `looper_cookbook/train_sft.py` is short enough to read. If your training needs to work differently, you can copy it into your project and change it.
 
-## Next steps
+## Where to go next
 
-- [The SFT loop](../tutorials/301_sft_loop.ipynb) trains a file of conversations with this loop, and samples the result.
-- [Chat data](../tutorials/201_chat_data.ipynb) walks through datums on your machine, with no API key.
-- [Recipes](recipes.md) has `sft_basic`, which is this loop as a ready-to-run script, on GSM8K or your own file.
+| To | Read |
+|---|---|
+| Train on rewards with the cookbook's RL loop | [Reinforcement learning](reinforcement-learning.md) |
+| Run one attempt at a task, turn by turn | [Episode sessions](episode-sessions.md) |
+| Give the model tools, such as a shell or a code checker | [Environments](environments.md) |
+| Choose where the model's commands run | [Sandboxes](sandboxes.md) |
+| Score each attempt | [Verifiers](verifiers.md) |
+| Measure a run on tasks it hasn't trained on | [Evaluation](evaluation.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
+| Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
+| Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
+| Write your own training loop, with the SDK alone | [102: Your first SFT run](../tutorials/102_first_sft.ipynb) and [103: Your first RL run](../tutorials/103_first_rl.ipynb) |
+| Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
+| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
+| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |

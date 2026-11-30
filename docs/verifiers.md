@@ -265,7 +265,7 @@ reports = await train_rl_async.train(
 )
 ```
 
-Only the verifier is your code. The tasks, the dataset and the loop are the cookbook's. [What you build](../../server/docs/what-you-build.md#example-your-own-scoring-with-the-cookbooks-loop) walks through this same example step by step.
+Only the verifier is your code. The tasks, the dataset and the loop are the cookbook's. [Customize the cookbook](../../server/docs/customize.md#put-it-together) walks through this same example step by step.
 
 ### Checking the model's work in its environment
 
@@ -318,8 +318,16 @@ If an answer was cut off because it hit a length limit, the verifier never sees 
 
 This is because a cut-off answer might contain the right number by accident. Skipping it also means no sandbox is started for it.
 
-## Next steps
+## Where to go next
 
-- [Episode sessions](episode-sessions.md): how an attempt runs, and when its verifier is called.
-- [Evaluation](evaluation.md): measure a model on held-out tasks with the same verifiers.
-- [Reinforcement learning](reinforcement-learning.md): train on the rewards your verifiers give.
+| To | Read |
+|---|---|
+| Measure a run on tasks it hasn't trained on | [Evaluation](evaluation.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
+| Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
+| Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
+| Write your own training loop, with the SDK alone | [102: Your first SFT run](../tutorials/102_first_sft.ipynb) and [103: Your first RL run](../tutorials/103_first_rl.ipynb) |
+| Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
+| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
+| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |

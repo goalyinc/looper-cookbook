@@ -348,8 +348,19 @@ class MySession(EpisodeSession):
 - **Keep the task's limits.** Sample at most `max_turns` turns, and end the attempt before it holds more than `max_episode_tokens` tokens.
 - **Return an `Episode` whose `turns` hold every token in order,** with each turn after the tokens the model read before it. Then its `datum` is right, and your session trains through the RL loops the same way `AgentSession` does: put its configs in a [dataset](reinforcement-learning.md#tasks-and-the-dataset), or give them to a loop as [held-out tasks](evaluation.md).
 
-## Next steps
+## Where to go next
 
-- [Reinforcement learning](reinforcement-learning.md): the RL loops run a group of sessions for every task, and train on their rewards.
-- [Environments](environments.md) and [verifiers](verifiers.md): the tools and the scoring a task names.
-- [Message formatting](message-formatting.md): how a prompt continues with tool replies.
+| To | Read |
+|---|---|
+| Give the model tools, such as a shell or a code checker | [Environments](environments.md) |
+| Choose where the model's commands run | [Sandboxes](sandboxes.md) |
+| Score each attempt | [Verifiers](verifiers.md) |
+| Measure a run on tasks it hasn't trained on | [Evaluation](evaluation.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
+| Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
+| Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
+| Write your own training loop, with the SDK alone | [102: Your first SFT run](../tutorials/102_first_sft.ipynb) and [103: Your first RL run](../tutorials/103_first_rl.ipynb) |
+| Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
+| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
+| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |

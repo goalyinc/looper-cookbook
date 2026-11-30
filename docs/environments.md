@@ -240,9 +240,18 @@ async with await Inventory.Config(stock={"bolt": 40}).build() as environment:
 
 To use your environment, put its config in each task's `environment`, as in `environment=Inventory.Config(stock={"bolt": 40})`.
 
-## Next steps
+## Where to go next
 
-- [Sandboxes](sandboxes.md) explains where an environment's commands run, and how to write a sandbox for another provider.
-- [Episode sessions](episode-sessions.md) call an environment for you, turn after turn.
-- [Verifiers](verifiers.md) score what the model did, in a sandbox of their own or in the environment's.
-- [Message formatting](message-formatting.md) explains how a formatter writes an environment's tools into a prompt, reads the model's tool calls back, and continues the prompt with their replies.
+| To | Read |
+|---|---|
+| Choose where the model's commands run | [Sandboxes](sandboxes.md) |
+| Score each attempt | [Verifiers](verifiers.md) |
+| Measure a run on tasks it hasn't trained on | [Evaluation](evaluation.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
+| Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
+| Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
+| Write your own training loop, with the SDK alone | [102: Your first SFT run](../tutorials/102_first_sft.ipynb) and [103: Your first RL run](../tutorials/103_first_rl.ipynb) |
+| Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
+| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
+| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |

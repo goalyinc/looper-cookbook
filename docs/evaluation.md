@@ -150,6 +150,13 @@ No recipe checks its own result yet. Compare the baseline with the last report i
 
 ## Where to go next
 
-- [Reinforcement learning](reinforcement-learning.md) evaluates between its steps.
-- [Verifiers](verifiers.md) score each attempt.
-- [The RL loop](../tutorials/302_rl_loop.ipynb) trains with held-out tasks, from start to end.
+| To | Read |
+|---|---|
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
+| Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
+| Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
+| Write your own training loop, with the SDK alone | [102: Your first SFT run](../tutorials/102_first_sft.ipynb) and [103: Your first RL run](../tutorials/103_first_rl.ipynb) |
+| Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
+| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
+| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |

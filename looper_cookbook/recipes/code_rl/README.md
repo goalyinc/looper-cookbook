@@ -40,7 +40,7 @@ Each attempt is an `AgentSession` of at most two turns:
 
 So the model can see two of the tests while it works, but the tests that decide its reward stay hidden in the verifier.
 
-`train_rl.train` runs each problem in a batch `--group-size` times, and trains each problem's attempts as one group, with `Grpo`. Before the first step and after the last, the recipe also tries DeepCoder's test problems, which it never trains on, once each with the model's most likely answer. The share it solves is the recipe's measurement.
+`train_rl.train` runs each problem in a batch `--group-size` times, and trains each problem's attempts as one group, with `Grpo`. The recipe uses the sync loop. For longer coding tasks, where some attempts take much longer than others, the async loop, `train_rl_async`, keeps the trainer busy: see [Choose sync or async RL](../../../docs/reinforcement-learning.md#choose-sync-or-async-rl). Before the first step and after the last, the recipe also tries DeepCoder's test problems, which it never trains on, once each with the model's most likely answer. The share it solves is the recipe's measurement.
 
 ## Run it
 
@@ -108,6 +108,13 @@ The problems come from [`agentica-org/DeepCoder-Preview-Dataset`](https://huggin
 
 ## Where to go next
 
-- [Recipes](../../../docs/recipes.md): the other recipes, and how to run them on your own data.
-- [Verifiers](../../../docs/verifiers.md): how an answer is scored, and how to write your own scoring.
-- [Environments](../../../docs/environments.md) and [Sandboxes](../../../docs/sandboxes.md): where the model's tool calls run.
+| To | Read |
+|---|---|
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../../../server/docs/llm-basics.md) |
+| Learn step by step, in Colab notebooks | [The tutorials](../../../tutorials/index.md), starting with [101: Hello Looper](../../../tutorials/101_hello_looper.ipynb) |
+| Train with SFT | [LoRA SFT on your data](../../../docs/cookbook-sft-lora.md) or [Full SFT on your data](../../../docs/cookbook-sft-full.md) |
+| Train with RL | [LoRA RL on your data](../../../docs/cookbook-rl-lora.md) or [Full RL on your data](../../../docs/cookbook-rl-full.md) |
+| Write your own training loop, with the SDK alone | [102: Your first SFT run](../../../tutorials/102_first_sft.ipynb) and [103: Your first RL run](../../../tutorials/103_first_rl.ipynb) |
+| Train for a specific task with a ready-made recipe | [Recipes](../../../docs/recipes.md) |
+| Choose a model and its settings | [Available models](../../../../server/docs/models.md) and [Choosing settings](../../../../server/docs/choosing-settings.md) |
+| See what each SDK method does and takes | [The SDK reference](../../../../sdk/docs/api-reference.md) |

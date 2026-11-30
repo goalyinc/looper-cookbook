@@ -1,6 +1,8 @@
-# SFT with the cookbook
+# LoRA SFT with the cookbook
 
-This page takes you from a file of your own examples to a fine-tuned model you can try, using the cookbook. It's the place to start if you want to run supervised fine-tuning (SFT) without writing the training loop yourself. [How SFT works](../../server/docs/how-sft-works.md) explains what SFT does, if it's new to you.
+This page takes you from a file of your own examples to a fine-tuned model you can try, using the cookbook. It's the place to start if you want to run supervised fine-tuning (SFT) without writing the training loop yourself.
+
+It trains a **LoRA**: a small set of extra weights on top of the model, which needs fewer GPUs and is enough for most tasks. To train every weight of the model instead, see [204: Full SFT on your data](cookbook-sft-full.md), and [LoRA or full fine-tuning](../../server/docs/lora-or-full.md) to choose. [How SFT works](../../server/docs/how-sft-works.md) explains what SFT does, if it's new to you.
 
 There are two ways to run it, and both use the same loop underneath:
 
@@ -16,7 +18,7 @@ This page covers:
 - [Try the trained model](#try-the-trained-model): ask it questions, and compare it with the model before training.
 - [Is it working?](#is-it-working): what to look at while it trains, and after.
 - [Keep your program running](#keep-your-program-running): what happens if your program stops partway.
-- [Next steps](#next-steps)
+- [Where to go next](#where-to-go-next)
 
 ## Before you start
 
@@ -74,7 +76,7 @@ The options you're most likely to change:
 | `--model` | `Qwen/Qwen3.5-9B` | The model to train. See [Available models](../../server/docs/models.md). |
 | `--epochs` | 1 | How many times to go through your file. |
 | `--batch-size` | 64 | How many conversations each training step uses. |
-| `--learning-rate` | 5e-4 for LoRA | How big each update is. |
+| `--learning-rate` | 5e-4 | How big each update is. |
 | `--lora-rank` | 32 | The size of the LoRA. |
 | `--max-seq-len` | 2048 | The longest conversation it can train on, in tokens. |
 | `--thinking` | Off | Turn this on if your assistant messages have `reasoning_content`. |
@@ -238,9 +240,15 @@ Your program has to keep running for the whole training run. The training happen
 
 So for a long run, run your script on a machine that stays on, such as a server or a cloud VM, rather than a laptop.
 
-## Next steps
+## Where to go next
 
-- [Choosing settings](../../server/docs/choosing-settings.md): when to change the model, the learning rate and the other settings.
-- [Supervised learning](supervised-learning.md): the dataset and the loop in full.
-- [Message formatting](message-formatting.md): how conversations become training data, including thinking and tools.
-- [Checkpoint](../../server/docs/checkpoint.md): what you can do with the trained model.
+| To | Read |
+|---|---|
+| Fine-tune every weight in place of a LoRA | [204: Full SFT on your data](cookbook-sft-full.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
+| Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
+| Write your own training loop, with the SDK alone | [102: Your first SFT run](../tutorials/102_first_sft.ipynb) and [103: Your first RL run](../tutorials/103_first_rl.ipynb) |
+| Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
+| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
+| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |

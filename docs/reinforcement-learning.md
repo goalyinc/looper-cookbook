@@ -1,14 +1,15 @@
 # Reinforcement learning
 
-The cookbook's RL loops run reinforcement learning for you. You give them a list of tasks and a way to score answers, and they handle the rest. They generate answers, score them, train on the scores, and send the new weights back to the sampler. [How RL works](../../server/docs/how-rl-works.md) explains RL itself, and [What you build](../../server/docs/what-you-build.md) explains how to use parts of the cookbook and choose which parts to build yourself.
+The cookbook's RL loops run reinforcement learning for you. You give them a list of tasks and a way to score answers, and they handle the rest. They generate answers, score them, train on the scores, and send the new weights back to the sampler. [How RL works](../../server/docs/how-rl-works.md) explains RL itself, and [How Looper works](../../server/docs/how-looper-works.md) explains how to use parts of the cookbook and choose which parts to build yourself.
 
 There are two loops:
 
-- **`train_rl`** is synchronous, which means it finishes each round before starting the next. Start here.
-- **`train_rl_async`** is asynchronous, which means it keeps generating answers while it trains, so training finishes sooner. It works the same way, with one extra setting.
+- **`train_rl`** is synchronous, which means it finishes each round before starting the next. Every answer comes from the newest weights, and the run's step decides which batch it trains.
+- **`train_rl_async`** is asynchronous, which means it keeps generating answers while it trains, so training finishes sooner. It works the same way, with one extra setting, `max_policy_lag`.
 
 This page covers:
 
+- [Choose sync or async RL](#choose-sync-or-async-rl): `train_rl` or `train_rl_async`, depending on your run.
 - [Words used on this page](#words-used-on-this-page): task, attempt, group and the other terms the cookbook uses.
 - [Tasks and the dataset](#tasks-and-the-dataset): write the tasks to train on, and group them into batches.
 - [The loop](#the-loop): run `train_rl`, and what it does at each step.
@@ -19,6 +20,26 @@ This page covers:
 - [What a step reports](#what-a-step-reports): the numbers each step gives you.
 - [Sizing the run and its sampler](#sizing-the-run-and-its-sampler): how big to make them.
 - [What the loop leaves to you](#what-the-loop-leaves-to-you): what you still do yourself.
+
+## Choose sync or async RL
+
+`train_rl`'s strengths, newest weights and exact resumes, matter most when attempts are short. When attempts are long or uneven, every `train_rl` step waits for its slowest attempt while the trainer sits idle, and that wait grows with the task.
+
+| Your run | Use | Why |
+|---|---|---|
+| Long-horizon or multi-turn agent tasks, or attempts that vary a lot in length | `train_rl_async` | The trainer keeps training while the sampler works on the next attempts, so no step waits for one slow attempt |
+| Short tasks of about the same length, such as math problems with a number for an answer | `train_rl` | Steps are quick, so there's little waiting to save, and every answer comes from the newest weights |
+| You need exact resumes: if the loop stops, calling it again trains exactly the batch the run is at | `train_rl` | In `train_rl_async`, a step trains whichever groups finish first, so after a restart a task may train twice, or wait for the next pass |
+| Trying out a new verifier or environment | `train_rl` | One batch in flight at a time, so it's easier to see what each step did |
+| Each attempt needs a costly sandbox | `train_rl`, or `train_rl_async` with a small lag | `train_rl_async` runs up to `max_policy_lag + 1` batches of attempts at once, each with its own sandbox |
+
+If you choose `train_rl_async`:
+
+- **Choose `max_policy_lag` from your longest attempts,** counted in training steps. An attempt that takes longer than `max_policy_lag + 1` steps to finish is always dropped, so a lag that's too small means the model never learns from its longest attempts.
+- **Watch `groups_stale` and `policy_lag`** in each step's report. If `groups_stale` is often above 0, raise the lag.
+- **Size the sampler for it.** Set `max_concurrent_sequences` to the batch size, times `group_size`, times `max_policy_lag + 1`.
+
+[Sampling while a step trains](#sampling-while-a-step-trains) has the details.
 
 ## Words used on this page
 
@@ -285,9 +306,20 @@ The loop doesn't check sizes for you. If something doesn't fit, Looper refuses i
 
 `looper_cookbook/train_rl.py` is short enough to read. It's meant to be copied and changed when your training needs something the loop doesn't do.
 
-## Next steps
+## Where to go next
 
-- [The RL loop](../tutorials/302_rl_loop.ipynb) trains on math problems this way, from start to finish.
-- [Your first RL run](../tutorials/104_first_rl.ipynb) writes one step out by hand with the SDK.
-- [Evaluation](evaluation.md) measures the model on tasks it never trains on.
-- [Recipes](recipes.md) has `rl_basic`, which is this loop as a ready-to-run script, on the GSM8K math dataset.
+| To | Read |
+|---|---|
+| Run one attempt at a task, turn by turn | [Episode sessions](episode-sessions.md) |
+| Give the model tools, such as a shell or a code checker | [Environments](environments.md) |
+| Choose where the model's commands run | [Sandboxes](sandboxes.md) |
+| Score each attempt | [Verifiers](verifiers.md) |
+| Measure a run on tasks it hasn't trained on | [Evaluation](evaluation.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
+| Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
+| Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
+| Write your own training loop, with the SDK alone | [102: Your first SFT run](../tutorials/102_first_sft.ipynb) and [103: Your first RL run](../tutorials/103_first_rl.ipynb) |
+| Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
+| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
+| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |

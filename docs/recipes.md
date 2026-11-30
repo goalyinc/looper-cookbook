@@ -70,6 +70,13 @@ No recipe checks its own result yet. Read the loss or the reward it prints and, 
 
 ## Where to go next
 
-- [Code RL](../looper_cookbook/recipes/code_rl/README.md) is the recipe that uses an environment and a verifier.
-- [Supervised learning](supervised-learning.md) and [Reinforcement learning](reinforcement-learning.md) are the loops the recipes call.
-- [The tutorials](../tutorials/index.md) build up to them, starting from a first sample.
+| To | Read |
+|---|---|
+| Train a model to write code with RL | [Code RL](../looper_cookbook/recipes/code_rl/README.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
+| Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
+| Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
+| Write your own training loop, with the SDK alone | [102: Your first SFT run](../tutorials/102_first_sft.ipynb) and [103: Your first RL run](../tutorials/103_first_rl.ipynb) |
+| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
+| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |
