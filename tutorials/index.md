@@ -13,7 +13,7 @@ The tutorials are Jupyter notebooks that teach Looper one step at a time, from a
   - `PROJECT`: any name you choose. The checkpoints a notebook saves are kept under it.
   - `API_KEY`: your key. Replace `YOUR_API_KEY` with it, or set `API_KEY = None` to have the SDK read the key from `LOOPER_API_KEY` in the environment Jupyter starts in.
 - **What it costs.** Every notebook except Chat data runs on Looper's GPUs, and spends your organization's credit. Training is billed by the tokens it trains on. Sampling is billed by the prompt tokens it reads and the tokens it writes. Each notebook closes the sessions it opens, even when a cell fails, which shuts down their training runs and samplers. Any checkpoints it saved stay in your project.
-- **What to install.** The 100-level notebooks install the SDK, `goaly-looper`, in their first cell. The others also use the cookbook's package, `looper_cookbook`, which isn't on PyPI yet, so install it from a clone of its repository, as [The cookbook](../docs/index.md#run-it) shows.
+- **What to install.** Run the notebook's installation cell first. The 100-level tutorials install the Looper SDK. The later tutorials install the cookbook, which includes the SDK as a dependency.
 - **In Colab.** A 100-level tutorial's page has an **Open in Colab** button, which opens the notebook from the cookbook's repository on GitHub. Paste your key into `API_KEY`. Or, to keep it out of the notebook, save it as a Colab secret named `LOOPER_API_KEY`, using the key icon in Colab's left bar, set `API_KEY = None`, and run this in a cell before the others:
 
   ```python

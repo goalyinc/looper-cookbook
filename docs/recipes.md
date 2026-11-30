@@ -27,7 +27,7 @@ The cookbook has four recipes. All of them use Qwen3.5-9B unless you name anothe
 
 ## Run a recipe
 
-Run a recipe from the root of the repository, in its Python environment, with your API key set:
+Install the cookbook and set your API key before running a recipe. [Run it](index.md#run-it) shows how.
 
 ```bash
 LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.sft_basic --data my_conversations.jsonl
@@ -36,7 +36,6 @@ LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.code_rl.train --problems
 LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.sampling_basic --checkpoint sft-basic-1a2b3c4d
 ```
 
-- **Install the cookbook first,** from a clone of its repository, as [Run it](index.md#run-it) shows, and run the recipes from the clone's root.
 - **`--project`** sets the project that `sft_basic` and `rl_basic` save into. It's `dev` by default.
 - **`--url`** points the recipe at another Looper address. By default it uses `https://api.looper.goaly.ai`.
 - **`--model`** picks another model, such as `--model meta-models/Muse-Glimmer-30B`. The recipe uses that model's message formatter.
@@ -58,10 +57,11 @@ LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.sampling_basic --checkpo
 - **`--eval-problems N`** measures only N of them.
 - **`--eval-every N`** also measures them every N steps. They're always measured before the first step and after the last.
 
-The cookbook comes with two small example files in `looper_cookbook/example_data/`, `conversations.jsonl` and `math_problems.jsonl`. With them, you can run a recipe without downloading anything:
+The installed cookbook includes two small example files, `conversations.jsonl` and `math_problems.jsonl`. Use `importlib.resources` to find the math problems for the RL recipe.
 
 ```bash
-LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.rl_basic --data looper_cookbook/example_data/math_problems.jsonl --steps 4 --batch-size 8
+data=$(python -c 'from importlib.resources import files; print(files("looper_cookbook") / "example_data" / "math_problems.jsonl")')
+LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.rl_basic --data "$data" --steps 4 --batch-size 8
 ```
 
 ## What a recipe does not do yet

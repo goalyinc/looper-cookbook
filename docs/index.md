@@ -2,7 +2,7 @@
 
 The cookbook is ready-made code, built on the Looper SDK, that you would otherwise write yourself. It has loops that train a run on your conversations or on your rewards, a message formatter for each model, the pieces of an RL task, and recipes that run a whole job from data to checkpoint. Run them as they are, read them, and copy one when your training needs something else.
 
-The cookbook is the `looper_cookbook` package, in its own repository, [goalyinc/looper-cookbook](https://github.com/goalyinc/looper-cookbook). It isn't on PyPI yet, so you install it from a clone.
+Install the cookbook from PyPI as `goaly-looper-cookbook` and import it as `looper_cookbook`.
 
 ## The cookbook or the SDK
 
@@ -54,12 +54,10 @@ task = AgentSession.Config(
 
 ## Run it
 
-Install it from a clone of its repository, with the `recipes` extra, which adds `datasets` for the recipes. You then import the package as `looper_cookbook`:
+Use Python 3.12 or newer to install the cookbook.
 
 ```bash
-git clone https://github.com/goalyinc/looper-cookbook.git
-cd looper-cookbook
-pip install -e ".[recipes]"
+python -m pip install "goaly-looper-cookbook==0.1.0b1"
 python -m looper_cookbook.recipes.sampling_basic --help
 ```
 

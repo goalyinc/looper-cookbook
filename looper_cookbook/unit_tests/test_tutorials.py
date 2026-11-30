@@ -11,8 +11,9 @@ from typing import Any
 
 import pytest
 
+from looper_cookbook._version import __version__ as cookbook_version
 from looper_cookbook.tests import notebooks
-from looper_sdk import __version__
+from looper_sdk import __version__ as sdk_version
 
 TUTORIALS = notebooks.tutorials()
 every_tutorial = pytest.mark.parametrize("path", TUTORIALS, ids=lambda path: path.stem)
@@ -69,11 +70,17 @@ def test_a_tutorials_parameters_are_literals(path: pathlib.Path) -> None:
 
 
 @every_tutorial
-def test_a_tutorial_installs_the_trees_sdk(path: pathlib.Path) -> None:
-    source = "\n".join(cell.source for cell in notebooks.read(path) if cell.kind == "code")
-    pins = re.findall(r"goaly-looper==([^\s\"']+)", source)
-    # A 1xx notebook needs the SDK alone, so it installs it; a later one runs from a checkout.
-    assert pins == ([__version__] if path.name.startswith("1") else [])
+def test_a_tutorial_pins_its_package_in_the_first_code_cell(path: pathlib.Path) -> None:
+    code = [cell.source for cell in notebooks.read(path) if cell.kind == "code"]
+    package, version = (
+        ("goaly-looper", sdk_version)
+        if path.name.startswith("1")
+        else ("goaly-looper-cookbook", cookbook_version)
+    )
+    pins = re.findall(r"""\b(goaly-looper(?:-cookbook)?)==([^\s"']+)""", "\n".join(code))
+    assert pins == [(package, version)]
+    assert code[0].startswith("%pip install ")
+    assert f'"{package}=={version}"' in code[0]
 
 
 @every_tutorial

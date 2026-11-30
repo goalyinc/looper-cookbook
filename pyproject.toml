@@ -15,11 +15,9 @@ dependencies = [
     "goaly-looper>=0.1.0b4,<1",
     # The message formatters' and the loops' tokenizers.
     "transformers>=5.19.0,<6",
+    # The training recipes load datasets from the Hugging Face Hub.
+    "datasets>=4.7.0,<5",
 ]
-
-[project.optional-dependencies]
-# The recipes read GSM8K and DeepCoder from the Hugging Face Hub.
-recipes = ["datasets>=4.7.0,<5"]
 
 [build-system]
 requires = ["hatchling"]

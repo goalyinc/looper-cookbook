@@ -21,7 +21,7 @@ This page covers:
 ## Before you start
 
 - **Set up the SDK and your key,** as in [Quickstart](../../server/docs/quickstart.md).
-- **Install the cookbook.** It isn't on PyPI yet, so you install it from a clone of its repository, [goalyinc/looper-cookbook](https://github.com/goalyinc/looper-cookbook). [The cookbook](index.md#run-it) shows how.
+- **Install the cookbook.** [The cookbook](index.md#run-it) shows how to install it from PyPI.
 - **Pick your settings.** Everything on this page uses the starting settings from [Choosing settings](../../server/docs/choosing-settings.md), which work for a first run.
 
 ## Get your data ready
@@ -59,7 +59,7 @@ How much data you need depends on what you're teaching. A few hundred good examp
 
 ## Run the ready-made script
 
-From the root of your clone of the cookbook, with `LOOPER_API_KEY` set, run:
+Set `LOOPER_API_KEY` in the shell. Run the recipe from the directory containing your data.
 
 ```bash
 python -m looper_cookbook.recipes.sft_basic --data my_conversations.jsonl --project my-project
