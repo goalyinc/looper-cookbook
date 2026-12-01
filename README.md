@@ -17,7 +17,7 @@ Import it as `looper_cookbook`.
 
 ## Run a recipe
 
-Set `LOOPER_API_KEY` to your [Looper API key](https://looper.goaly.ai/wiki/session.html#authenticate).
+Set `LOOPER_API_KEY` to your [Looper API key](https://looper.goaly.ai/wiki/quickstart.html#authenticate).
 
 ```bash
 export LOOPER_API_KEY="YOUR_API_KEY"

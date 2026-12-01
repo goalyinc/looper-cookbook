@@ -72,10 +72,12 @@ def test_a_tutorials_parameters_are_literals(path: pathlib.Path) -> None:
 @every_tutorial
 def test_a_tutorial_pins_its_package_in_the_first_code_cell(path: pathlib.Path) -> None:
     code = [cell.source for cell in notebooks.read(path) if cell.kind == "code"]
+    # A notebook that imports the cookbook pins it, which installs the SDK; one with the SDK
+    # alone pins the SDK.
     package, version = (
-        ("goaly-looper", sdk_version)
-        if path.name.startswith("1")
-        else ("goaly-looper-cookbook", cookbook_version)
+        ("goaly-looper-cookbook", cookbook_version)
+        if re.search(r"^\s*(?:from|import) looper_cookbook\b", "\n".join(code), re.MULTILINE)
+        else ("goaly-looper", sdk_version)
     )
     pins = re.findall(r"""\b(goaly-looper(?:-cookbook)?)==([^\s"']+)""", "\n".join(code))
     assert pins == [(package, version)]

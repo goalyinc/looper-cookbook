@@ -1,6 +1,6 @@
 # Full SFT with the cookbook
 
-This page fine-tunes **every weight** of a model on your own examples, which is called full fine-tuning. It's the same supervised fine-tuning (SFT) as [203: LoRA SFT on your data](cookbook-sft-lora.md), with the same data, loop and checks. Only the run's settings change.
+This page fine-tunes **every weight** of a model on your own examples, which is called full fine-tuning. It's the same supervised fine-tuning (SFT) as [LoRA SFT on your data](cookbook-sft-lora.md), with the same data, loop and checks. Only the run's settings change.
 
 **Start with LoRA.** A LoRA trains a small set of extra weights, needs far fewer GPUs, and is enough for most tasks. Switch to full fine-tuning when:
 
@@ -16,7 +16,6 @@ This page covers:
 - [Run your own script](#run-your-own-script): the same training, as a script you can change.
 - [What changes from LoRA](#what-changes-from-lora): the learning rate, the limits and the checkpoint.
 - [Try the trained model](#try-the-trained-model): ask it questions.
-- [Where to go next](#where-to-go-next)
 
 ## Before you start
 
@@ -33,6 +32,8 @@ python -m looper_cookbook.recipes.sft_basic --data my_conversations.jsonl --proj
 
 It trains every weight of `Qwen/Qwen3.5-9B` on your file for one pass, at a learning rate of 1e-5, saves a checkpoint, and waits until the checkpoint is ready. As it trains, it prints each step's loss. At the end, it prints the checkpoint's name.
 
+### Options
+
 The options you're most likely to change:
 
 | Option | Default | What it sets |
@@ -45,7 +46,7 @@ The options you're most likely to change:
 | `--thinking` | Off | Turn this on if your assistant messages have `reasoning_content`. |
 | `--checkpoint` | `sft-basic-` and a random id | The checkpoint's name. |
 
-[Choosing settings](../../server/docs/choosing-settings.md#learning-rate) gives starting learning rates for both kinds. [Recipes](recipes.md) lists every option.
+[Choosing settings](../../server/docs/choosing-settings.md#learning-rate) gives starting learning rates for both kinds. Add `--help` to the command to list every option.
 
 ## Run your own script
 
@@ -116,7 +117,7 @@ async def main():
 asyncio.run(main())
 ```
 
-[Run your own script](cookbook-sft-lora.md#run-your-own-script) on the LoRA page explains each part.
+[Run your own script](cookbook-sft-lora.md#run-your-own-script) on the LoRA page says what to change in it, and which tutorial explains each part.
 
 ## What changes from LoRA
 
@@ -137,7 +138,7 @@ Use `try.py` from [Try the trained model](cookbook-sft-lora.md#try-the-trained-m
 | Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
 | Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
 | Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
-| Write your own training loop, with the SDK alone | [102: Your first SFT run](../tutorials/102_first_sft.ipynb) and [103: Your first RL run](../tutorials/103_first_rl.ipynb) |
+| Write your own training loop, with the SDK alone | [201: Your first SFT run](../tutorials/102_first_sft.ipynb) and [301: Your first RL run](../tutorials/103_first_rl.ipynb) |
 | Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
 | Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
 | See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |

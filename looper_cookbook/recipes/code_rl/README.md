@@ -58,6 +58,8 @@ For a quick trial that takes minutes and downloads little:
 python -m looper_cookbook.recipes.code_rl.train --problems 32 --eval-problems 16 --steps 4 --batch-size 8
 ```
 
+### Options
+
 | Flag | Default | What it sets |
 |---|---|---|
 | `--model` | `Qwen/Qwen3.5-9B` | The model to train, as a LoRA with the rank set by `--lora-rank` (32 by default). `--full` trains every parameter instead. |
@@ -70,6 +72,8 @@ python -m looper_cookbook.recipes.code_rl.train --problems 32 --eval-problems 16
 | `--public-tests`, `--max-tests` | 2, 32 | How many tests `check_solution` runs, and how many tests a problem keeps. |
 | `--sandbox`, `--image` | `docker`, `python:3.12-slim` | Where programs run. `--sandbox local` runs them as you, with no isolation, so only use it for a model you trust. |
 | `--eval-every`, `--save-every` | none | How many steps between held-out measurements, and between saves. |
+
+### What it prints
 
 The recipe prints one line per report, with the step and then whichever of these metrics the report has. The first line measures the held-out problems before any training.
 
@@ -114,7 +118,7 @@ The problems come from [`agentica-org/DeepCoder-Preview-Dataset`](https://huggin
 | Learn step by step, in Colab notebooks | [The tutorials](../../../tutorials/index.md), starting with [101: Hello Looper](../../../tutorials/101_hello_looper.ipynb) |
 | Train with SFT | [LoRA SFT on your data](../../../docs/cookbook-sft-lora.md) or [Full SFT on your data](../../../docs/cookbook-sft-full.md) |
 | Train with RL | [LoRA RL on your data](../../../docs/cookbook-rl-lora.md) or [Full RL on your data](../../../docs/cookbook-rl-full.md) |
-| Write your own training loop, with the SDK alone | [102: Your first SFT run](../../../tutorials/102_first_sft.ipynb) and [103: Your first RL run](../../../tutorials/103_first_rl.ipynb) |
+| Write your own training loop, with the SDK alone | [201: Your first SFT run](../../../tutorials/102_first_sft.ipynb) and [301: Your first RL run](../../../tutorials/103_first_rl.ipynb) |
 | Train for a specific task with a ready-made recipe | [Recipes](../../../docs/recipes.md) |
 | Choose a model and its settings | [Available models](../../../../server/docs/models.md) and [Choosing settings](../../../../server/docs/choosing-settings.md) |
 | See what each SDK method does and takes | [The SDK reference](../../../../sdk/docs/api-reference.md) |

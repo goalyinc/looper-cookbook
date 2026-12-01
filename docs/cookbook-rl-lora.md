@@ -2,7 +2,7 @@
 
 This page takes you from a file of your own problems to a model trained with reinforcement learning (RL), using the cookbook. It's the place to start if you want to run RL without writing the training loop yourself.
 
-It trains a **LoRA**: a small set of extra weights on top of the model, which needs fewer GPUs and is enough for most tasks. To train every weight of the model instead, see [303: Full RL on your data](cookbook-rl-full.md), and [LoRA or full fine-tuning](../../server/docs/lora-or-full.md) to choose.
+It trains a **LoRA**: a small set of extra weights on top of the model, which needs fewer GPUs and is enough for most tasks. To train every weight of the model instead, see [Full RL on your data](cookbook-rl-full.md), and [LoRA or full fine-tuning](../../server/docs/lora-or-full.md) to choose.
 
 In RL, you don't give the model example answers. You give it problems, and a way to check its answers. The model writes several answers to each problem, each answer gets a score, called its **reward**, and the model learns to write answers like the ones that scored well. [How RL works](../../server/docs/how-rl-works.md) explains this in more detail.
 
@@ -20,7 +20,6 @@ This page covers:
 - [Run your own script](#run-your-own-script): the same training, as a script you can change.
 - [Is it working?](#is-it-working): the numbers to watch while it trains.
 - [Keep your program running](#keep-your-program-running): what happens if your program stops partway.
-- [Where to go next](#where-to-go-next)
 
 ## Before you start
 
@@ -66,6 +65,8 @@ python -m looper_cookbook.recipes.rl_basic --data my_problems.jsonl --eval-data 
 
 It trains a LoRA of `Qwen/Qwen3.5-9B` for 50 steps, then saves a checkpoint. Starting the run and its sampler can take a few minutes while Looper finds GPUs. It measures the held-out problems before the first step and after the last, and prints the share it got right each time, such as `before: held out 0.420 ± 0.050; after: held out 0.610 ± 0.049`. At the end, it prints the checkpoint's name.
 
+### Options
+
 The options you're most likely to change:
 
 | Option | Default | What it sets |
@@ -79,7 +80,7 @@ The options you're most likely to change:
 | `--eval-every` | Only before and after | How often to measure the held-out problems. |
 | `--thinking` | Off | Let the model reason before it answers. |
 
-[Choosing settings](../../server/docs/choosing-settings.md) explains when to change each one. [Recipes](recipes.md) lists every option.
+[Choosing settings](../../server/docs/choosing-settings.md) explains when to change each one. Add `--help` to the command to list every option.
 
 ## Run your own script
 
@@ -201,18 +202,14 @@ async def main():
 asyncio.run(main())
 ```
 
-What each part does:
+[302: The RL loop on sample data](../tutorials/301_rl_loop.ipynb) walks through this same script, part by part, on sample problems. When you change it for your own problems:
 
-- **The tasks.** Each problem becomes a **task**, which is the question the model is asked, together with the verifier that scores its answers. `FinalNumber.Config` holds that problem's right answer. [Verifiers](verifiers.md#where-a-verifier-goes-the-task) explains tasks.
-- **`episode_tokens`** is the most tokens one attempt can use. The run and its sampler are sized to fit it.
-- **`TaskDataset`** splits the training tasks into batches, one per step.
-- **`TrainingConfig`** describes the training run on Looper. `tokens_per_step` is big enough to hold every answer in a step. [Choosing settings](../../server/docs/choosing-settings.md) explains each value.
-- **`train_rl.Config`** sets up the cookbook's loop. RL must sample at `temperature=1.0`. `eval_every=10` measures the held-out problems every 10 steps, as well as before the first and after the last.
-- **The sampler** writes the model's answers with the weights the run is training. It's created from the training client, so the loop can send it new weights after each step. `max_concurrent_sequences` is how many answers it writes at once, and the rest wait their turn. 192 fits every model's sampler for a LoRA run, so you can change `MODEL` without changing it. See [Sampling sizes](../../server/docs/models.md#sampling-sizes).
-- **`train_rl.train`** runs every step. Each step, the model answers every problem in the batch `GROUP_SIZE` times, the verifiers score the answers, the run trains on the scores, and the new weights go to the sampler. This script uses the sync loop, which suits short problems like these. For slow or long-horizon tasks, use `train_rl_async`: see [Choose sync or async RL](reinforcement-learning.md#choose-sync-or-async-rl).
-- **The save** stores the trained model as a checkpoint, and waits until it's ready to use. The loop doesn't save for you.
+- **The settings at the top** are the recipe's options. [Choosing settings](../../server/docs/choosing-settings.md) explains when to change each one.
+- **`eval_every=10`** measures the held-out problems every 10 steps, as well as before the first and after the last.
+- **`max_concurrent_sequences`** is how many answers the sampler writes at once, up to 192. 192 fits every model's sampler for a LoRA run, so you can change `MODEL` without changing it. See [Sampling sizes](../../server/docs/models.md#sampling-sizes).
+- **This script uses the sync loop,** which suits short problems like these. For slow or long-horizon tasks, use `train_rl_async`: see [Choose sync or async RL](reinforcement-learning.md#choose-sync-or-async-rl).
 
-To use your own way of scoring, replace `FinalNumber.Config(...)` in `task` with your verifier's config: [Define your own verifier](../../server/docs/customize.md#define-your-own-verifier) shows how to write one, and [Customize the cookbook](../../server/docs/customize.md) also covers giving the model your own tools. [Reinforcement learning](reinforcement-learning.md) explains the loop in full, and [The RL loop](../tutorials/301_rl_loop.ipynb) walks through it step by step.
+To use your own way of scoring, replace `FinalNumber.Config(...)` in `task` with your verifier's config: [Define your own verifier](../../server/docs/customize.md#define-your-own-verifier) shows how to write one, and [Customize the cookbook](../../server/docs/customize.md) also covers giving the model your own tools. [Reinforcement learning](reinforcement-learning.md) explains the loop in full.
 
 To try the trained model, use `try.py` from [Try the trained model](cookbook-sft-lora.md#try-the-trained-model), with the same instruction after your question.
 
@@ -239,11 +236,10 @@ So for a long run, run your script on a machine that stays on, such as a server 
 
 | To | Read |
 |---|---|
-| Train every weight with RL in place of a LoRA | [303: Full RL on your data](cookbook-rl-full.md) |
 | Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
 | Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
 | Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
-| Write your own training loop, with the SDK alone | [102: Your first SFT run](../tutorials/102_first_sft.ipynb) and [103: Your first RL run](../tutorials/103_first_rl.ipynb) |
+| Write your own training loop, with the SDK alone | [201: Your first SFT run](../tutorials/102_first_sft.ipynb) and [301: Your first RL run](../tutorials/103_first_rl.ipynb) |
 | Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
 | Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
 | See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |
