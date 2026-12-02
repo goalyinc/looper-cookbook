@@ -4,8 +4,9 @@ This page takes you from a file of your own examples to a fine-tuned model you c
 
 It trains a **LoRA**: a small set of extra weights on top of the model, which needs fewer GPUs and is enough for most tasks. To train every weight of the model instead, see [Full SFT on your data](cookbook-sft-full.md), and [LoRA or full fine-tuning](../../server/docs/lora-or-full.md) to choose. [How SFT works](../../server/docs/how-sft-works.md) explains what SFT does, if it's new to you.
 
-There are two ways to run it, and both use the same loop underneath:
+There are three ways to run it, and all use the same loop underneath:
 
+- **A Colab notebook,** which you open with **Open in Colab Notebook** at the top of this page. It runs [your own script](#run-your-own-script) and [tries the trained model](#try-the-trained-model) in your browser, for a short trial run on your file or on a public dataset.
 - **A ready-made script,** `sft_basic`, which you run from the command line. You write no code, only your data file.
 - **A short script of your own,** which you can change. Start here if you want to add things later, such as your own data loading.
 

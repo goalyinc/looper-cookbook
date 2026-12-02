@@ -6,8 +6,9 @@ It trains a **LoRA**: a small set of extra weights on top of the model, which ne
 
 In RL, you don't give the model example answers. You give it problems, and a way to check its answers. The model writes several answers to each problem, each answer gets a score, called its **reward**, and the model learns to write answers like the ones that scored well. [How RL works](../../server/docs/how-rl-works.md) explains this in more detail.
 
-There are two ways to run it, and both use the same loop underneath:
+There are three ways to run it, and all use the same loop underneath:
 
+- **A Colab notebook,** which you open with **Open in Colab Notebook** at the top of this page. It runs [your own script](#run-your-own-script) in your browser, for a short trial run on your file or on a public dataset, and then tries the trained model.
 - **A ready-made script,** `rl_basic`, which you run from the command line. It works for problems whose answer is a number.
 - **A short script of your own,** which you can change. Start here if your answers need to be checked another way, such as by running tests.
 

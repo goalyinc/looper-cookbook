@@ -1,5 +1,6 @@
 """What a tutorial notebook keeps to, so the docs site can render it from the
-file alone."""
+file alone, and what a recipe notebook keeps to with it, so it runs in Colab
+as it is."""
 
 from __future__ import annotations
 
@@ -16,11 +17,20 @@ from looper_cookbook.tests import notebooks
 from looper_sdk import __version__ as sdk_version
 
 TUTORIALS = notebooks.tutorials()
+RECIPES = notebooks.recipes()
 every_tutorial = pytest.mark.parametrize("path", TUTORIALS, ids=lambda path: path.stem)
+every_notebook = pytest.mark.parametrize(
+    "path", TUTORIALS + RECIPES, ids=lambda path: f"{path.parent.name}/{path.stem}"
+)
 
 
-def test_the_tutorials_are_found() -> None:
-    assert TUTORIALS
+def test_the_tutorials_and_recipes_are_found() -> None:
+    assert TUTORIALS and RECIPES
+
+
+def test_a_recipe_notebook_is_named_by_its_recipe() -> None:
+    names = {path.name for path in RECIPES}
+    assert names == {"lora_sft.ipynb", "full_sft.ipynb", "lora_rl.ipynb", "full_rl.ipynb"}
 
 
 @every_tutorial
@@ -28,7 +38,7 @@ def test_a_tutorial_is_named_by_its_number(path: pathlib.Path) -> None:
     assert re.fullmatch(r"[1-9]\d\d_[a-z0-9_]+\.ipynb", path.name)
 
 
-@every_tutorial
+@every_notebook
 def test_a_tutorial_opens_with_its_only_title(path: pathlib.Path) -> None:
     cells = notebooks.read(path)
     assert cells[0].kind == "markdown" and cells[0].source.startswith("# ")
@@ -36,7 +46,7 @@ def test_a_tutorial_opens_with_its_only_title(path: pathlib.Path) -> None:
     assert len(re.findall(r"^# ", markdown, flags=re.MULTILINE)) == 1
 
 
-@every_tutorial
+@every_notebook
 def test_a_tutorials_markdown_attaches_nothing(path: pathlib.Path) -> None:
     # The site's build refuses raw HTML and images (test_docs.py builds it).
     for cell in notebooks.read(path):
@@ -44,9 +54,10 @@ def test_a_tutorials_markdown_attaches_nothing(path: pathlib.Path) -> None:
             assert not cell.attachments
 
 
-@every_tutorial
+@every_notebook
 def test_a_tutorial_links_to_tutorials_and_public_urls_alone(path: pathlib.Path) -> None:
-    names = {tutorial.name for tutorial in TUTORIALS}
+    # A notebook beside it opens by its name in Colab and on GitHub alike.
+    names = {notebook.name for notebook in path.parent.glob("*.ipynb")}
     for cell in notebooks.read(path):
         if cell.kind == "markdown":
             for target in re.findall(r"\]\(([^)\s]+)", notebooks.prose(cell.source)):
@@ -54,7 +65,7 @@ def test_a_tutorial_links_to_tutorials_and_public_urls_alone(path: pathlib.Path)
                 assert target.startswith("https://") or target in names, target
 
 
-@every_tutorial
+@every_notebook
 def test_a_tutorials_outputs_are_text(path: pathlib.Path) -> None:
     for cell in notebooks.read(path):
         for output in cell.outputs:
@@ -64,12 +75,12 @@ def test_a_tutorials_outputs_are_text(path: pathlib.Path) -> None:
             assert set(output.get("data", {})) <= {"text/plain"}
 
 
-@every_tutorial
+@every_notebook
 def test_a_tutorials_parameters_are_literals(path: pathlib.Path) -> None:
     assert notebooks.parameters(notebooks.read(path))
 
 
-@every_tutorial
+@every_notebook
 def test_a_tutorial_pins_its_package_in_the_first_code_cell(path: pathlib.Path) -> None:
     code = [cell.source for cell in notebooks.read(path) if cell.kind == "code"]
     # A notebook that imports the cookbook pins it, which installs the SDK; one with the SDK
@@ -85,7 +96,7 @@ def test_a_tutorial_pins_its_package_in_the_first_code_cell(path: pathlib.Path) 
     assert f'"{package}=={version}"' in code[0]
 
 
-@every_tutorial
+@every_notebook
 def test_a_tutorial_takes_the_key_from_its_placeholder(path: pathlib.Path) -> None:
     cells = notebooks.read(path)
     source = "\n".join(cell.source for cell in cells if cell.kind == "code")

@@ -1,4 +1,5 @@
-"""The tutorial notebooks, read and run without a Jupyter kernel.
+"""The cookbook's notebooks, read and run without a Jupyter kernel: the
+tutorials, and the recipes' notebooks, which run a recipe page's code in Colab.
 
 A notebook is JSON: cells of Markdown or code, a code cell's tags and its
 saved outputs. ``read`` gives the cells and ``run`` executes the code cells
@@ -32,18 +33,21 @@ from collections.abc import Mapping, Sequence
 from typing import Any, TextIO
 
 __all__ = [
+    "RECIPES",
     "TUTORIALS",
     "Cell",
     "parameters",
     "prose",
     "python",
     "read",
+    "recipes",
     "record",
     "run",
     "tutorials",
 ]
 
 TUTORIALS = pathlib.Path(__file__).parents[2] / "tutorials"
+RECIPES = pathlib.Path(__file__).parents[2] / "recipes"
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -66,6 +70,11 @@ class Cell:
 def tutorials() -> list[pathlib.Path]:
     """Every tutorial notebook, in page order."""
     return sorted(TUTORIALS.glob("*.ipynb"))
+
+
+def recipes() -> list[pathlib.Path]:
+    """Every recipe notebook, by name."""
+    return sorted(RECIPES.glob("*.ipynb"))
 
 
 def read(path: pathlib.Path) -> list[Cell]:

@@ -34,6 +34,7 @@ python -m looper_cookbook.recipes.rl_basic --project my-project --steps 20
 
 Use `--help` for each recipe's options. See the [recipe guide](https://looper.goaly.ai/wiki/recipes.html)
 and [Jupyter tutorials](https://looper.goaly.ai/wiki/tutorials.html) for examples.
+`recipes/` holds a Colab notebook for each of the SFT and RL recipe pages.
 
 The cookbook is in beta. Loops and recipes may change between releases.
 

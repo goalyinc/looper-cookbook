@@ -9,6 +9,8 @@ This page trains **every weight** of a model with reinforcement learning (RL), w
 
 Full fine-tuning needs many more GPUs, so it costs more, and each checkpoint is a full copy of the model. [LoRA or full fine-tuning](../../server/docs/lora-or-full.md) compares the two.
 
+To try it first, **Open in Colab Notebook**, at the top of this page, runs a short trial of [the script below](#run-your-own-script) in your browser. It trains `Qwen/Qwen3.5-4B`, a smaller model, so the trial is quicker and cheaper, and then tries the trained model.
+
 This page covers:
 
 - [Before you start](#before-you-start): what you need, and your problems.
