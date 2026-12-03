@@ -221,6 +221,7 @@ How it works:
 - **Each step trains the groups that finish first.** It takes as many groups as a batch holds, oldest first. No step waits for one slow attempt.
 - **Groups can be slightly out of date.** A group may be trained on after the weights have moved on, by up to `max_policy_lag` steps. The loss's clipping accounts for that difference. A group that falls further behind is dropped, and a new task is started in its place.
 - **`max_policy_lag=0` behaves like `train_rl`.**
+- **`drop_tied_groups=True` drops groups that compare nothing.** A group whose attempts all got the same reward is dropped when it finishes, and a new task starts in its place, so every group a step trains has something to compare. This is DAPO's dynamic sampling. It's off by default, and refused beside a loss with a KL penalty, which such groups still train through.
 
 How it differs from `train_rl`:
 
@@ -232,12 +233,14 @@ How it differs from `train_rl`:
 | A slow attempt | Its step waits for it | Its group is dropped once it's older than the lag |
 | Attempts running at once | One batch | Up to `max_policy_lag + 1` batches, each with its own sandbox |
 
-Each report has three extra metrics:
+Each report has these extra metrics:
 
 | Metric | What it tells you |
 |---|---|
 | `policy_lag`, `policy_lag_max` | How many steps behind the current weights the step's groups were, on average and at most. A group's age counts from its first turn |
 | `groups_stale` | How many finished groups were dropped since the previous step, for being older than `max_policy_lag` |
+| `groups_dropped_tied` | With `drop_tied_groups`, how many finished groups the step dropped because their rewards were all equal |
+| `time/wait_s`, `time/train_s` | How long the step waited for its groups to finish, and how long it took to train them. A wait as long as the training means the trainer sits idle half the time |
 
 Choosing the settings:
 
@@ -254,6 +257,7 @@ Choosing the settings:
 | `group_size` | 8 | How many attempts each task gets. At least 2 |
 | `loss` | `Grpo()` | The loss to train with, either `Grpo()` or `Dapo()` |
 | `max_call_tokens` | 1,000,000 | The most tokens one `forward_backward` call sends. A bigger step is split across several calls |
+| `length_penalty` | `None` | A `LengthPenalty`, DAPO's penalty for answers that near their token limit, added to each reward before it trains, except in a group whose rewards are all equal, which would otherwise train on length alone. The reward the loop reports stays the verifier's, and each step also reports `length_penalized`, the share of answers it cut |
 | `eval_params` | `None` | How evaluation answers are sampled. `None` uses `params` with temperature 0, which always picks the most likely token |
 | `eval_every` | `None` | How many steps between evaluations of `eval_tasks`. If you give `eval_tasks`, the loop also evaluates before the first step and after the last |
 | `save_every` | `None` | How many steps between saves of the run's state. Each save is named `<run id>-step-<step>`. `None` saves nothing |

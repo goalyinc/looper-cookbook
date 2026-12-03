@@ -8,7 +8,8 @@ trains ``dataset.batch(k)``:
    sampled from the run's sampler. Each session's verifier scores it.
 2. **Train.** Each task's episodes go as one group to ``forward_backward``
    under the config's loss, ``Grpo`` by default: the trainer forms each
-   episode's advantage from its group's rewards. Then ``optim_step``,
+   episode's advantage from its group's rewards, each with the config's
+   ``length_penalty`` added when it has one. Then ``optim_step``,
    ``publish_weights`` and, when one is due, ``save_state``, submitted back
    to back.
 3. **Evaluate,** when due: one attempt at each held-out task, on the weights
@@ -35,6 +36,7 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Callable, Iterator, Mapping, Sequence
 
+from looper_cookbook.algorithms.length_penalty import LengthPenalty
 from looper_cookbook.datasets.base import RLDataset
 from looper_cookbook.episode_sessions.base import (
     Episode,
@@ -89,6 +91,12 @@ class Config:
             into the one step; a group is never split between calls. A
             call's payload holds 16 MiB, about 11 bytes a
             token with its log probability.
+        length_penalty: Added to each episode's reward before it trains,
+            DAPO's soft overlong penalty (``algorithms/length_penalty.py``). The step's
+            ``reward`` stays the verifier's; ``length_penalty`` and
+            ``length_penalized`` report what was added. ``None`` adds
+            nothing. A group whose rewards are all equal gets none, so it
+            still trains nothing (``LengthPenalty.for_group``).
         eval_params: How an evaluation's turns are sampled. ``None`` samples
             them greedily: ``params`` at temperature 0, which measures the
             model's best answer. Nothing an evaluation samples trains, so
@@ -105,6 +113,7 @@ class Config:
     group_size: int = 8
     loss: Grpo = Grpo()
     max_call_tokens: int = 1_000_000
+    length_penalty: LengthPenalty | None = None
     eval_params: SamplingParams | None = None
     eval_every: int | None = None
     save_every: int | None = None
@@ -123,6 +132,16 @@ class Config:
             )
         if self.max_call_tokens < 1:
             raise ValueError(f"max_call_tokens must be at least 1, not {self.max_call_tokens}")
+        if (
+            self.length_penalty is not None
+            and self.length_penalty.max_tokens != self.params.max_tokens
+        ):
+            raise ValueError(
+                f"length_penalty.max_tokens is {self.length_penalty.max_tokens} and "
+                f"params.max_tokens is {self.params.max_tokens}: they must be equal. The "
+                "penalty reaches its full size at max_tokens, so a lower one penalizes a "
+                "finished answer as if it were cut off, and a higher one never reaches it"
+            )
         for name in ("eval_every", "save_every"):
             every = getattr(self, name)
             if every is not None and every < 1:
@@ -224,7 +243,7 @@ async def train(
             for start in range(0, len(episodes), config.group_size)
         ]
         result, checkpoint = await train_step(training_client, groups, config, step=step)
-        metrics = step_metrics(groups)
+        metrics = step_metrics(groups, config.length_penalty)
         due = config.eval_every is not None and (step + 1) % config.eval_every == 0
         if eval_tasks and (due or step + 1 == steps):
             metrics |= await evaluate(eval_tasks, measuring, sampling_client)
@@ -269,7 +288,12 @@ async def train_step(
         RuntimeError: The run took another step than ``step + 1``.
     """
     data = [
-        [episode.datum(f"step-{step + 1}-task-{index}", len(group)) for episode in group]
+        [
+            dataclasses.replace(episode, reward=episode.reward + penalty).datum(
+                f"step-{step + 1}-task-{index}", len(group)
+            )
+            for episode, penalty in zip(group, penalties(group, config.length_penalty), strict=True)
+        ]
         for index, group in enumerate(groups)
     ]
     backward = [
@@ -318,11 +342,16 @@ def calls(groups: Sequence[Sequence[Datum]], max_tokens: int) -> Iterator[list[D
         yield call
 
 
-def step_metrics(groups: Sequence[Sequence[Episode]]) -> dict[str, float]:
+def step_metrics(
+    groups: Sequence[Sequence[Episode]], length_penalty: LengthPenalty | None = None
+) -> dict[str, float]:
     """A step's numbers from its episodes: the mean reward, the mean of
     each episode metric and the share each stop reason ended, how many
     episodes and groups it had, and how many groups' rewards differ, which
-    are the ones that train."""
+    are the ones that train. With ``length_penalty``, also its mean,
+    ``length_penalty``, and the share of episodes it cut,
+    ``length_penalized``; ``reward`` and ``groups_trained`` stay the
+    verifier's."""
     episodes = [episode for group in groups for episode in group]
     metrics = {name: mean for name, (mean, _) in episode_statistics(episodes).items()}
     metrics["episodes"] = float(len(episodes))
@@ -330,7 +359,16 @@ def step_metrics(groups: Sequence[Sequence[Episode]]) -> dict[str, float]:
     metrics["groups_trained"] = float(
         sum(len({episode.reward for episode in group}) > 1 for group in groups)
     )
+    if length_penalty is not None and episodes:
+        added = [penalty for group in groups for penalty in penalties(group, length_penalty)]
+        metrics["length_penalty"] = sum(added) / len(added)
+        metrics["length_penalized"] = sum(p < 0 for p in added) / len(added)
     return metrics
+
+
+def penalties(group: Sequence[Episode], length_penalty: LengthPenalty | None) -> list[float]:
+    """What each of a group's episodes has added to its reward to train on."""
+    return [0.0] * len(group) if length_penalty is None else length_penalty.for_group(group)
 
 
 def oldest(episodes: Sequence[Episode]) -> Version:

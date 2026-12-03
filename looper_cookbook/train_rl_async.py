@@ -55,6 +55,11 @@ whole, in the batch's order.
   turn, so a group that runs longer than ``max_policy_lag + 1`` steps take
   is always dropped. Size the lag from the longest episode, counted in
   steps, and watch ``groups_stale``.
+- *Waiting on attempts.* Each step reports ``time/wait_s``, how long it
+  waited for its groups to finish, and ``time/train_s``, how long its
+  calls took. A wait as long as the training means the trainer sits idle
+  half the time: attempts that take long to score, such as ones a judge
+  model grades, need a larger ``max_policy_lag`` to keep it busy.
 - *More runs at once.* Up to ``max_policy_lag + 1`` batches of sessions are
   in flight together, each with its sandbox. A sampler holds the requests
   past its ``max_concurrent_sequences`` in its queue.
@@ -72,6 +77,7 @@ import asyncio
 import dataclasses
 import itertools
 import statistics
+import time
 from collections.abc import Callable, Iterator, Sequence
 
 from looper_cookbook import train_rl
@@ -94,15 +100,32 @@ class Config(train_rl.Config):
             steps beyond the next one in flight, and drops a group that
             finishes older. 0 samples one batch at a time, as ``train_rl``
             does.
+        drop_tied_groups: Drop a finished group whose verifier rewards are
+            all equal, and start the next task in its place: DAPO's dynamic
+            sampling. Such a group compares nothing, so without it a step
+            spends trainer time on it, and its tokens dilute the step's
+            mean. It's decided on the verifier's rewards; a tied group gets
+            no ``length_penalty`` either way, so one this lets through still
+            trains nothing. A step drops at most as many groups as it trains,
+            then trains tied ones, so a verifier that always gives one score
+            slows the run rather than stalling it. Each step reports
+            ``groups_dropped_tied``.
     """
 
     max_policy_lag: int = 1
+    drop_tied_groups: bool = False
 
     def __post_init__(self) -> None:
         # Named, not super(): a dataclass with slots is rebuilt, and the bare form breaks.
         train_rl.Config.__post_init__(self)
         if self.max_policy_lag < 0:
             raise ValueError(f"max_policy_lag must be 0 or above, not {self.max_policy_lag}")
+        if self.drop_tied_groups and self.loss.kl_weight > 0:
+            raise ValueError(
+                "drop_tied_groups drops groups whose rewards are all equal, which still "
+                f"train through the loss's KL penalty (kl_weight {self.loss.kl_weight}): "
+                "turn one of them off"
+            )
 
 
 def _batch(dataset: RLDataset, index: int) -> Sequence[EpisodeSession.Config]:
@@ -151,13 +174,18 @@ class _Finished:
     version: Version
 
 
+def _tied(episodes: Sequence[Episode]) -> bool:
+    """Whether a group's verifier rewards are all equal."""
+    return len({episode.reward for episode in episodes}) == 1
+
+
 class RolloutQueue:
     """The groups in flight, and the finished ones waiting to train.
 
     ``admit`` starts groups, each ``group_size`` sessions of the next task,
     until a given number are in flight or waiting. ``take`` waits for the
-    groups a step trains, and drops the stale ones. ``close`` cancels what
-    is still in flight.
+    groups a step trains, and drops the stale ones and, with ``drop_tied``,
+    the tied ones. ``close`` cancels what is still in flight.
 
     Its tasks are an iterator that never ends, as ``tasks_from`` is.
     """
@@ -169,8 +197,12 @@ class RolloutQueue:
         sampling_client: SamplingClient,
         *,
         group_size: int,
+        drop_tied: bool = False,
     ) -> None:
         self._tasks = tasks
+        self._drop_tied = drop_tied
+        # The tied groups the last ``take`` dropped.
+        self.tied_dropped = 0
         self._runtime = runtime
         self._sampling_client = sampling_client
         self._group_size = group_size
@@ -187,9 +219,7 @@ class RolloutQueue:
         self._room = room
         while len(self._flights) + len(self._ready) < self._room:
             attempts = [next(self._tasks)] * self._group_size
-            flight = asyncio.ensure_future(
-                rollout(attempts, self._runtime, self._sampling_client)
-            )
+            flight = asyncio.ensure_future(rollout(attempts, self._runtime, self._sampling_client))
             self._flights[flight] = next(self._started)
 
     async def take(
@@ -199,7 +229,9 @@ class RolloutQueue:
 
         A finished group whose oldest turn trails ``step`` by more than
         ``max_policy_lag`` steps is dropped, and another task starts in its
-        place. ``admit`` must have made room for ``count`` groups.
+        place. With ``drop_tied``, so is a group whose rewards are all
+        equal, up to ``count`` of them, counted in ``tied_dropped``.
+        ``admit`` must have made room for ``count`` groups.
 
         Returns:
             The groups, oldest version first and, within one version, in
@@ -214,6 +246,7 @@ class RolloutQueue:
                 f"take waits for {count} groups, and admit made room for {self._room}"
             )
         stale = 0
+        tied = 0
         while True:
             fresh = [group for group in self._ready if step - group.version.step <= max_policy_lag]
             stale += len(self._ready) - len(fresh)
@@ -224,11 +257,16 @@ class RolloutQueue:
                     key=lambda group: (group.version.epoch, group.version.step, group.started)
                 )
                 taken, self._ready = self._ready[:count], self._ready[count:]
+                self.tied_dropped = tied
                 return [group.episodes for group in taken], stale
             done, _ = await asyncio.wait(self._flights, return_when=asyncio.FIRST_COMPLETED)
             for flight in done:
                 started = self._flights.pop(flight)
                 episodes = flight.result()
+                if self._drop_tied and tied < count and _tied(episodes):
+                    # It compares nothing: the next task takes its place.
+                    tied += 1
+                    continue
                 self._ready.append(_Finished(started, episodes, train_rl.oldest(episodes)))
 
     async def close(self) -> None:
@@ -278,9 +316,12 @@ async def train(
     Returns:
         The reports, as ``train_rl.train`` returns them. A step's metrics
         also hold ``policy_lag`` and ``policy_lag_max``, of the groups it
-        trained, and ``groups_stale``, the finished groups dropped since
-        the step before. Its ``version`` is the oldest that sampled one of
-        its turns: at most ``max_policy_lag`` steps before the step's own.
+        trained, ``groups_stale``, the finished groups dropped since the
+        step before, ``groups_dropped_tied`` with ``drop_tied_groups``, and
+        ``time/wait_s`` and ``time/train_s``, the seconds it waited for its
+        groups and took to train them. Its ``version`` is
+        the oldest that sampled one of its turns: at most ``max_policy_lag``
+        steps before the step's own.
     """
     first = (await training_client.status()).step
     reports: list[StepReport] = []
@@ -300,7 +341,11 @@ async def train(
     # The run's weights as they are, so the first groups sample them.
     await (await training_client.publish_weights()).result()
     queue = RolloutQueue(
-        tasks_from(dataset, first), runtime, sampling_client, group_size=config.group_size
+        tasks_from(dataset, first),
+        runtime,
+        sampling_client,
+        group_size=config.group_size,
+        drop_tied=config.drop_tied_groups,
     )
     try:
         # Sampling starts before the baseline is measured, and runs beside it.
@@ -310,16 +355,26 @@ async def train(
             report(StepReport(step=first, result=None, version=None, metrics=measured))
         for step in range(first, steps):
             count = len(_batch(dataset, step))
+            waiting = time.monotonic()
             groups, stale = await queue.take(count, step=step, max_policy_lag=config.max_policy_lag)
+            training = time.monotonic()
             result, checkpoint = await train_rl.train_step(
                 training_client, groups, config, step=step
             )
+            trained = time.monotonic()
             # The sampler serves the step: start the groups it makes room for, then evaluate.
             queue.admit(ahead(step + 1))
             metrics = {
-                **train_rl.step_metrics(groups),
+                **train_rl.step_metrics(groups, config.length_penalty),
                 **lag_metrics(groups, step),
                 "groups_stale": float(stale),
+                **(
+                    {"groups_dropped_tied": float(queue.tied_dropped)}
+                    if config.drop_tied_groups
+                    else {}
+                ),
+                "time/wait_s": training - waiting,
+                "time/train_s": trained - training,
             }
             due = config.eval_every is not None and (step + 1) % config.eval_every == 0
             if eval_tasks and (due or step + 1 == steps):

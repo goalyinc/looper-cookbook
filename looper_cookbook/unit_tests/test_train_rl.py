@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from looper_cookbook import train_rl
+from looper_cookbook.algorithms.length_penalty import LengthPenalty
 from looper_cookbook.episode_sessions.base import Episode, StopReason, Turn
 from looper_cookbook.message_formatters.qwen3_5 import Qwen3_5MessageFormatter
 from looper_cookbook.message_formatters.unit_tests import tokenizers
@@ -32,6 +33,17 @@ def episode(reward: float, step: int | None = 0, epoch: int = 0, **metrics: floa
         messages=(),
         metrics=metrics,
     )
+
+
+def longer(episode: Episode) -> Episode:
+    """``episode`` with one more sampled token in its turn."""
+    (turn,) = episode.turns
+    sequence = dataclasses.replace(
+        turn.sequence,
+        token_ids=(*turn.sequence.token_ids, 9),
+        logprobs=(*turn.sequence.logprobs, -0.5),
+    )
+    return dataclasses.replace(episode, turns=(dataclasses.replace(turn, sequence=sequence),))
 
 
 def group(tokens: int, name: str) -> list[Datum]:
@@ -116,6 +128,73 @@ def test_a_step_reports_its_episodes_means_and_the_groups_that_train() -> None:
         "groups": 2.0,
         "groups_trained": 1.0,
     }
+
+
+# An episode's one turn is 2 tokens: one past where this penalty starts, so -0.25.
+PENALTY = LengthPenalty(max_tokens=4, buffer_tokens=4, factor=0.5)
+
+
+def test_a_step_reports_the_penalty_beside_the_verifiers_reward() -> None:
+    groups = [[episode(1.0), episode(0.0)]]
+    metrics = train_rl.step_metrics(groups, PENALTY)
+    assert metrics["reward"] == 0.5
+    assert metrics["length_penalty"] == -0.25
+    assert metrics["length_penalized"] == 1.0
+    assert "length_penalty" not in train_rl.step_metrics(groups)
+
+
+class _Done:
+    def __init__(self, value: Any = None) -> None:
+        self.value = value
+
+    async def result(self) -> Any:
+        return self.value
+
+
+class _Trainer:
+    """Keeps what each ``forward_backward`` carried, and steps once."""
+
+    def __init__(self) -> None:
+        self.sent: list[Datum] = []
+
+    async def forward_backward(self, data: list[Datum], loss: Any) -> _Done:
+        self.sent += data
+        return _Done()
+
+    async def optim_step(self) -> _Done:
+        return _Done(dataclasses.make_dataclass("Result", ["step"])(step=1))
+
+    async def publish_weights(self) -> _Done:
+        return _Done()
+
+
+async def test_a_step_sends_the_trainer_the_penalized_rewards() -> None:
+    trainer = _Trainer()
+    config = train_rl.Config(params=SAMPLED, length_penalty=PENALTY)
+    await train_rl.train_step(trainer, [[episode(1.0), episode(0.0)]], config, step=0)  # type: ignore[arg-type]
+    assert [datum.reward for datum in trainer.sent] == [0.75, -0.25]
+
+
+def test_the_penalty_reaches_its_full_size_at_the_loops_token_limit() -> None:
+    with pytest.raises(
+        ValueError, match=r"length_penalty.max_tokens is 2 and params.max_tokens is 4"
+    ):
+        train_rl.Config(
+            params=SAMPLED, length_penalty=LengthPenalty(max_tokens=2, buffer_tokens=1, factor=0.5)
+        )
+
+
+async def test_a_group_whose_rewards_are_all_equal_gets_no_length_penalty() -> None:
+    """Two correct answers, one of them longer: penalized, the group would train on
+    length alone. Its rewards stay equal, so it trains nothing, and the step reports
+    no penalty for it."""
+    trainer = _Trainer()
+    config = train_rl.Config(params=SAMPLED, length_penalty=PENALTY)
+    long = longer(episode(1.0))
+    await train_rl.train_step(trainer, [[episode(1.0), long]], config, step=0)  # type: ignore[arg-type]
+    assert [datum.reward for datum in trainer.sent] == [1.0, 1.0]
+    metrics = train_rl.step_metrics([[episode(1.0), long]], PENALTY)
+    assert (metrics["length_penalty"], metrics["length_penalized"]) == (0.0, 0.0)
 
 
 def test_a_steps_version_is_the_oldest_of_its_turns() -> None:

@@ -22,7 +22,7 @@ from looper_cookbook.message_formatters.qwen3_5 import Qwen3_5MessageFormatter
 from looper_cookbook.message_formatters.unit_tests import tokenizers
 from looper_cookbook.verifiers.base import Verifier
 from looper_cookbook.verifiers.final_number import FinalNumber
-from looper_sdk import FinishReason, SampleSequence, SamplingClient, SamplingParams, Version
+from looper_sdk import FinishReason, Grpo, SampleSequence, SamplingClient, SamplingParams, Version
 
 # The sessions here sample nothing, so they are handed no client.
 NO_CLIENT = cast(SamplingClient, None)
@@ -221,6 +221,53 @@ async def test_a_group_past_the_lag_is_dropped_and_another_task_starts_in_its_pl
     assert rewards(groups) == [[2.0, 2.0]]
     assert stale == 1
     await queue.close()
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class Varied(Staged):
+    """A task whose sessions score apart: its reward, then half a point more."""
+
+    async def build(self, runtime: EpisodeSession.Runtime) -> EpisodeSession:
+        index = self.stage.built
+        self.stage.built += 1
+        return _Staged(dataclasses.replace(self, reward=self.reward + 0.5 * (index % 2)))
+
+
+async def test_a_tied_group_is_dropped_and_another_task_starts_in_its_place() -> None:
+    tied = Staged(reward=1.0, stage=Stage())
+    varied, spare = Varied(reward=2.0, stage=Stage()), Varied(reward=3.0, stage=Stage())
+    queue = train_rl_async.RolloutQueue(
+        iter([tied, varied, spare]), RUNTIME, NO_CLIENT, group_size=GROUP_SIZE, drop_tied=True
+    )
+    queue.admit(1)
+    tied.stage.release.set()
+    varied.stage.release.set()
+    groups, stale = await queue.take(1, step=0, max_policy_lag=0)
+    assert rewards(groups) == [[2.0, 2.5]]
+    assert (stale, queue.tied_dropped) == (0, 1)
+    await queue.close()
+
+
+async def test_a_step_drops_at_most_as_many_tied_groups_as_it_trains() -> None:
+    tasks = staged(4)
+    for task in tasks:
+        task.stage.release.set()
+    queue = train_rl_async.RolloutQueue(
+        iter(tasks), RUNTIME, NO_CLIENT, group_size=GROUP_SIZE, drop_tied=True
+    )
+    queue.admit(1)
+    # Every group ties: one is dropped, then the step trains the next tied one.
+    groups, _ = await queue.take(1, step=0, max_policy_lag=0)
+    assert rewards(groups) == [[2.0, 2.0]]
+    assert queue.tied_dropped == 1
+    await queue.close()
+
+
+def test_dropping_tied_groups_is_refused_beside_a_kl_penalty() -> None:
+    with pytest.raises(ValueError, match="KL penalty"):
+        train_rl_async.Config(
+            params=SamplingParams(max_tokens=4), loss=Grpo(kl_weight=0.1), drop_tied_groups=True
+        )
 
 
 async def test_a_finished_group_that_waits_ages_too() -> None:
