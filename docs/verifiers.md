@@ -8,9 +8,10 @@ This page covers:
 
 - [Where a verifier goes: the task](#where-a-verifier-goes-the-task): what a task is, how each question gets its own answer, and how tasks, attempts and groups fit together.
 - [What a verifier looks like](#what-a-verifier-looks-like): the parts every verifier has, and what each one does.
-- [The cookbook's verifiers](#the-cookbooks-verifiers): the two that come ready to use.
+- [The cookbook's verifiers](#the-cookbooks-verifiers): the ones that come ready to use.
   - [A number: `FinalNumber`](#a-number-finalnumber): score answers that end in a number.
   - [A program: `CodeTestsVerifier`](#a-program-codetestsverifier): score code by running it against tests.
+  - [A rubric graded by a judge model: `health_train_reward`](#a-rubric-graded-by-a-judge-model-health_train_reward): score free-text answers against a rubric.
 - [A verifier of your own](#a-verifier-of-your-own): write your own scoring.
 - [Cut-off answers](#cut-off-answers): answers that hit a length limit, which score 0 without being checked.
 
@@ -111,12 +112,13 @@ Score(reward: float, metrics: Mapping[str, float] = {})
 
 ## The cookbook's verifiers
 
-The cookbook comes with two verifiers, in `looper_cookbook.verifiers`:
+The cookbook comes with these verifiers, all in `looper_cookbook.verifiers`.
 
 | Verifier | Gives a reward of 1 when | Needs |
 |---|---|---|
 | `final_number.FinalNumber` | The number after the reply's last `####` is the right answer | Nothing |
 | `code_tests.CodeTestsVerifier` | The code in the reply passes every test | A [sandbox](sandboxes.md) to run the code in |
+| `llm_judge.health_train.health_train_reward` | The reply meets every positive criterion of its rubric and none of the negative ones, and the model doesn't talk to itself in it. Meeting only some criteria gives a reward between 0 and 1 | A judge model's API, and its key |
 
 ### A number: `FinalNumber`
 
@@ -187,6 +189,46 @@ The first program passes both tests. The second only handles two numbers, so it 
 - **`prelude` is code added before the model's program,** such as imports. If the task also has a `CodingEnvironment`, give both the same `prelude`.
 
 Tests can check a whole program's output, or a single function's return value. [Environments](environments.md#check-a-program-codingenvironment) shows both kinds.
+
+### A rubric graded by a judge model: `health_train_reward`
+
+Some answers can't be checked with a number or a test, such as advice to a patient. For those, you can write a **rubric** for each question. A rubric lists the things a good answer does, and each one is worth some points. A criterion can also have negative points, for something a good answer shouldn't do. A **judge model** then reads each answer and decides which criteria it meets. The judge is another language model, which the verifier asks over an API. This is the verifier the [`health_rl` recipe](../looper_cookbook/recipes/health_rl/README.md) trains with.
+
+The code below makes the verifier for one question, with two criteria. The judge is gpt-oss-120B, from any provider that serves it. Put that provider's API in `base_url` and your key in `TRAINING_JUDGE_API_KEY`.
+
+```python
+from looper_cookbook.verifiers.llm_judge.base import JudgeClient
+from looper_cookbook.verifiers.llm_judge.health_train import health_train_reward
+from looper_cookbook.verifiers.llm_judge.rubrics import rubric
+
+judge = JudgeClient.Config(
+    model="openai/gpt-oss-120b",
+    base_url="https://your-provider.example/v1",
+    api_key_env="TRAINING_JUDGE_API_KEY",
+    temperature=1.0,
+    max_tokens=8192,
+)
+reward = health_train_reward(
+    rubric([
+        {"criterion": "Says to ice it for 15 to 20 minutes at a time.", "points": 5},
+        {"criterion": "Says to ice it for an hour.", "points": -4},
+    ]),
+    judge=judge,
+)
+```
+
+`reward` is a verifier's `Config`, so you put it in a task's `verifier`, the same as any other verifier. For each answer, it asks the judge two questions at the same time.
+
+- **Does the model talk to itself?** Self-talk is when the model leaves its own planning notes, corrections or comments about the answer in the answer. An answer with self-talk scores 0, and its `self_talk` metric is 1. Without this check, a model trained on rubrics learns to fill its answers with planning phrases, and the judge still gives many of those answers full marks.
+- **Which criteria does it meet?** The judge grades every criterion in one request, using RubricHub's grading prompt. The reward is the points the answer earns divided by the total of the positive points, and it never goes below 0. The `criteria_met` metric is the share of criteria the answer meets.
+
+A few more things are worth knowing before you use it.
+
+- **The judge's API bills you.** Each answer takes two requests, so a step of 256 answers sends 512. A hosted API's rate limit can slow a step down, and the verifier waits and tries again when the API asks it to.
+- **Any chat-completions API that serves the judge works.** Set `base_url`, `model` and `api_key_env`, and use `None` for `api_key_env` if your server has no key. We recommend gpt-oss-120B, because RubricHub's authors trained with it, so your rewards compare with theirs.
+- **A judge that can't answer stops the run.** If the judge's API fails, or its reply has no verdict, the verifier asks again, up to `max_attempts` times. After that it raises `JudgeError`, which ends the training run, so a judge outage shows up at once. It never makes up a score the judge didn't give.
+- **The judge sees only the answer,** never the model's reasoning.
+- **The rubric stays in the verifier,** so the model never sees it.
 
 ## A verifier of your own
 
