@@ -276,6 +276,8 @@ print([episode.reward for episode in group])
 
 If one attempt fails, the others are stopped and closed before its error is raised. So no session is left sampling, and no sandbox is left running.
 
+The attempts start one after another, each on its own turn of the event loop. Each attempt builds its first prompt before it sends anything to the sampler, and nothing else on the loop runs while it does. Started all in one turn, an evaluation of 5,000 tasks builds 5,000 prompts back to back. The SDK can't send the session's heartbeat during that time, and Looper ends a session, along with its samplers, after a minute without one. Starting them one per turn lets the heartbeat go out between prompts, and adds about 25 microseconds per attempt.
+
 ## A harness of your own
 
 The **harness** is the code that answers the model's turns. `AgentSession`'s harness runs each tool call in the environment, and replies with the result. To answer turns differently, subclass `AgentSession` and override `respond`. It takes the model's turn as a message, and returns the messages that reply to it. Returning no messages means the turn was the model's answer, and ends the attempt.

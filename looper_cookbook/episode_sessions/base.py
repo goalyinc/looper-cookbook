@@ -268,11 +268,21 @@ async def rollout(
     run on ``sampling_client`` and closed. The episodes are in the configs'
     order; a config given twice is attempted twice.
 
+    The attempts start one per turn of the event loop. A session builds its
+    first prompt before it first waits on the sampler, and that work holds the
+    loop. Thousands started in one turn would hold it past a minute, keeping
+    the SDK from sending the session's heartbeat, and Looper ends a session
+    and its samplers after a minute without one.
+
     When one attempt fails, the rest are cancelled and closed, and its error
     raises: no session is left sampling, and no sandbox is left running.
     """
+    starting = asyncio.Lock()
 
     async def attempt(config: EpisodeSession.Config) -> Episode:
+        # Each start waits its own turn of the loop, so the heartbeat runs between them.
+        async with starting:
+            await asyncio.sleep(0)
         async with await config.build(runtime) as session:
             return await session.run(sampling_client)
 

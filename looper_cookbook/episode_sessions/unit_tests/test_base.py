@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import math
+import time
 from collections.abc import Sequence
 from typing import Any, cast
 
@@ -178,6 +179,54 @@ async def test_one_failed_attempt_cancels_and_closes_the_rest() -> None:
         await rollout(tasks, RUNTIME, NO_CLIENT)
     # The two that would have waited forever were cancelled, and every session closed.
     assert [len(task.closed) for task in tasks] == [1, 1, 1]
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class Busy(EpisodeSession.Config):
+    """A session that holds the event loop for ``seconds`` before it first waits,
+    as a session building its first prompt does."""
+
+    messages: Sequence[Message] = QUESTION
+    verifier: Verifier.Config = RIGHT
+    max_episode_tokens: int = 64
+    seconds: float = 0.0
+
+    async def build(self, runtime: EpisodeSession.Runtime) -> EpisodeSession:
+        return _Busy(self)
+
+
+class _Busy(EpisodeSession):
+    def __init__(self, task: Busy) -> None:
+        self._task = task
+
+    async def run(self, sampling_client: SamplingClient) -> Episode:
+        time.sleep(self._task.seconds)
+        # Then it waits on the sampler, as a session's first turn does.
+        await asyncio.sleep(0.005)
+        return EPISODE
+
+    async def close(self) -> None:
+        pass
+
+
+async def test_a_large_evaluation_leaves_the_event_loop_free_for_the_heartbeat() -> None:
+    # 1,000 sessions that each hold the loop 1 ms: started all at once, they hold
+    # it a whole second, and the session's heartbeat waits for all of them.
+    beats: list[float] = []
+
+    async def heartbeat() -> None:
+        while True:
+            beats.append(time.monotonic())
+            await asyncio.sleep(0.01)
+
+    beating = asyncio.ensure_future(heartbeat())
+    try:
+        await evaluate([Busy(seconds=0.001) for _ in range(1000)], RUNTIME, NO_CLIENT)
+    finally:
+        beating.cancel()
+    # One session starts per turn of the loop, so it is held about 1 ms at a time.
+    longest_gap = max(later - earlier for earlier, later in zip(beats, beats[1:]))
+    assert longest_gap < 0.1
 
 
 async def test_an_evaluation_attempts_each_task_once_and_names_its_metrics() -> None:

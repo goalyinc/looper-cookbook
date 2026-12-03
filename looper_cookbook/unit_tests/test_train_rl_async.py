@@ -116,8 +116,9 @@ def rewards(groups: Sequence[Sequence[Episode]]) -> list[list[float]]:
 
 
 async def settled() -> None:
-    """Lets the sessions that were started run until each waits."""
-    for _ in range(8):
+    """Lets the sessions that were started run until each waits: each starts in
+    a turn of the loop of its own (``rollout``)."""
+    for _ in range(16):
         await asyncio.sleep(0)
 
 
