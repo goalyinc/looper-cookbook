@@ -53,6 +53,7 @@ reply, and
 | `base.py` | `Verifier`, the contract: `verify`, built through its `Config`. `Score`, a reward and its metrics. `last_reply` reads a conversation's last assistant message |
 | `final_number.py` | `FinalNumber`: reward 1 when the number after the reply's last `####` is the answer, as GSM8K writes its answers |
 | `code_tests.py` | `CodeTestsVerifier`: reward 1 when the reply's last code block passes a problem's hidden tests, in a sandbox of the verifier's own. The `code_rl` recipe's reward |
+| `llm_judge/` | Verifiers that grade with a judge model, and the health recipe's: `health_eval.py`, its evaluation on HealthBench, and `health_train.py`, its training reward, a rubric behind a check for self-talk. Its [README](llm_judge/README.md) has the rest |
 | `unit_tests/` | Each verifier's scores, over conversations written by hand and a sandbox that runs nothing. A verifier over real processes is `tests/integration/episode_sessions/`'s |
 
 Rules:

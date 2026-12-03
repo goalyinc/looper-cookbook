@@ -17,6 +17,9 @@ dependencies = [
     "transformers>=5.19.0,<6",
     # The training recipes load datasets from the Hugging Face Hub.
     "datasets>=4.7.0,<5",
+    # The LLM-judge verifiers' requests to a judge model's API. The SDK
+    # needs it too, with this range.
+    "httpx>=0.28.1,<1",
 ]
 
 [build-system]
