@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from looper_cookbook.message_formatters.qwen3 import Qwen3MessageFormatter
-from looper_cookbook.message_formatters.unit_tests.tokenizers import pieces
+from looper_cookbook.message_formatters.unit_tests.tokenizers import as_ordinary_tokens, pieces
 
 START, END = "<|im_start|>", "<|im_end|>"
 THINK, END_THINK = "<think>", "</think>"
@@ -154,6 +154,23 @@ def test_a_call_is_a_json_object_in_a_tool_call_block(direct, qwen_tokenizer) ->
     assert direct.parse_response(response) == (turn, True)
 
 
+def test_an_argument_that_quotes_the_closing_tag_stays_in_its_call(direct, qwen_tokenizer) -> None:
+    # The command writes </tool_call> as ordinary tokens; only the tokenizer's own
+    # </tool_call> token closes the call.
+    response = as_ordinary_tokens(
+        qwen_tokenizer,
+        '<tool_call>\n{"name": "run", "arguments": {"cmd": "echo ',
+        "</",
+        "tool_call>",
+        '"}}\n',
+        "</tool_call><|im_end|>",
+    )
+    assert direct.parse_response(response) == (
+        {"role": "assistant", "content": "", "tool_calls": [call("run", cmd="echo </tool_call>")]},
+        True,
+    )
+
+
 def test_json_string_arguments_are_written_as_they_are(direct) -> None:
     as_string = {"function": {"name": "weather", "arguments": '{"city":"Paris"}'}}
     response = direct.format_response({"role": "assistant", "tool_calls": [as_string]})
@@ -174,9 +191,10 @@ def test_a_sampled_turn_reads_back_with_its_reasoning(thinking, qwen_tokenizer) 
         {"role": "assistant", "reasoning_content": "6 * 7 = 42.", "content": "42"},
         True,
     )
+    # Cut off while it reasons: the turn has no answer.
     cut_off = qwen_tokenizer("<think>\n6 * 7 is")["input_ids"]
     assert thinking.parse_response(cut_off) == (
-        {"role": "assistant", "reasoning_content": "6 * 7 is", "content": ""},
+        {"role": "assistant", "reasoning_content": "<think>\n6 * 7 is", "content": ""},
         False,
     )
 

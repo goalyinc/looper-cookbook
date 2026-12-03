@@ -7,7 +7,7 @@ import datetime
 import pytest
 
 from looper_cookbook.message_formatters.muse_glimmer import MuseGlimmerMessageFormatter
-from looper_cookbook.message_formatters.unit_tests.tokenizers import pieces
+from looper_cookbook.message_formatters.unit_tests.tokenizers import as_ordinary_tokens, pieces
 
 BOS, START, MESSAGE, EOM, EOT = (
     "<|begin_of_text|>",
@@ -113,6 +113,17 @@ def test_a_turns_reasoning_goes_to_self_before_its_answer(formatter, muse_tokeni
     ]
     sampled = [token for token, weight in zip(datum.tokens, datum.weights, strict=True) if weight]
     assert formatter.parse_response(sampled) == (turn, True)
+
+
+def test_an_answer_that_quotes_a_tag_keeps_it_as_text(formatter, muse_tokenizer) -> None:
+    # The answer writes <|eom|> as ordinary tokens, so it doesn't end the message.
+    sampled = as_ordinary_tokens(
+        muse_tokenizer, " to=user<|message|>Write ", "<|", "eom|>", " to end a message.<|eot|>"
+    )
+    assert formatter.parse_response(sampled) == (
+        {"role": "assistant", "content": "Write <|eom|> to end a message."},
+        True,
+    )
 
 
 def test_sampling_stops_on_eot_not_on_the_tokenizers_eos(formatter, muse_tokenizer) -> None:

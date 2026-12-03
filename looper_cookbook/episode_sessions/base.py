@@ -90,13 +90,15 @@ class StopReason(enum.StrEnum):
     ``ANSWER``: the model gave its answer. ``MAX_TURNS``: the task's turn
     limit ended it. ``MAX_TURN_TOKENS``: a turn was cut off at the turn's
     token budget. ``MAX_EPISODE_TOKENS``: the episode's token budget ran
-    out, within a turn or between two.
+    out, within a turn or between two. ``NO_ANSWER``: a turn ended with no
+    content and no tool calls, such as one whose reasoning never closed.
     """
 
     ANSWER = "answer"
     MAX_TURNS = "max_turns"
     MAX_TURN_TOKENS = "max_turn_tokens"
     MAX_EPISODE_TOKENS = "max_episode_tokens"
+    NO_ANSWER = "no_answer"
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True, slots=True)

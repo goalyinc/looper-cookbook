@@ -72,9 +72,10 @@ name:
 | The sampler's context | `max_seq_len`, on the run and its sampler | The longest sequence the service holds. It must hold the episode's budget |
 
 An episode's `stop_reason` says which ended it: `answer`, `max_turns`,
-`max_turn_tokens` when a turn was cut off at the turn's budget, and
+`max_turn_tokens` when a turn was cut off at the turn's budget,
 `max_episode_tokens` when the episode's budget ran out, within a turn or
-between two.
+between two, and `no_answer` when a turn ended with no content and no
+tool calls, such as one whose reasoning never closed.
 
 Rules:
 
@@ -94,6 +95,9 @@ Rules:
   carries the smaller of the turn's budget and what the episode has left.
   An episode whose last turn was cut off, by either, is not verified: it
   scores 0, and its `truncated` metric is 1.
+- **A turn with no answer is not verified either.** When the last turn has
+  no content and calls no tool, such as one whose reasoning never closed,
+  the episode ends as `no_answer`, scores 0, and its `no_answer` metric is 1.
 - **A session imports contracts alone:** an environment, a verifier and a
   message formatter by their `base.py`. It runs any of them.
 - **A harness of the agent session's kind is a subclass of `AgentSession`** that

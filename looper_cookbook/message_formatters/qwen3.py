@@ -23,10 +23,10 @@ Qwen3.5's and Qwen3.8's formats are subclasses, in ``qwen3_5.py`` and
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from looper_cookbook.message_formatters._pieces import Piece, Tag, render, split
 from looper_cookbook.message_formatters.base import (
     Message,
     MessageFormatter,
@@ -48,7 +48,8 @@ _TOOLS_CLOSE = (
     "arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n"
     '{"name": <function-name>, "arguments": <args-json-object>}\n</tool_call>'
 )
-_CALL = re.compile(r"<tool_call>(.*?)</tool_call>", re.DOTALL)
+_OPEN_THINK, _CLOSE_THINK = Tag("<think>"), Tag("</think>")
+_OPEN_CALL, _CLOSE_CALL = Tag("<tool_call>"), Tag("</tool_call>")
 
 
 class Qwen3MessageFormatter(MessageFormatter):
@@ -121,17 +122,24 @@ class Qwen3MessageFormatter(MessageFormatter):
         text = "\n" + "".join(self._tool_reply(replies, index) for index in range(len(replies)))
         return text + "<|im_start|>assistant\n" + self._prefill()
 
-    def parse_text(self, text: str, tools: Sequence[Tool] | None = None) -> dict[str, Any]:
-        # The turn's whole text: what the prompt opened, then what the model wrote.
-        body = self._prefill() + text
-        reasoning = ""
-        if "</think>" in body:
-            # The first block is the turn's reasoning; whatever follows it is content.
-            reasoning, _, body = body.partition("</think>")
-            reasoning, body = reasoning.removeprefix("<think>").strip(), body.lstrip("\n")
-        elif body.startswith("<think>"):
-            # Cut off while it reasoned: the turn has no content yet.
-            reasoning, body = body.removeprefix("<think>").strip(), ""
+    def parse_pieces(self, pieces: Sequence[Piece], tools: Sequence[Tool] | None) -> dict[str, Any]:
+        # The turn's whole pieces: what the prompt opened, then what the model wrote.
+        turn = [*self._pieces(self._encode(self._prefill())), *pieces]
+        # The answer is what follows the last </think>, as Qwen's model card splits a turn.
+        # A model can close a block more than once, after its reasoning and again after a
+        # draft answer, so everything before the last close is reasoning, never the answer.
+        closes = [index for index, piece in enumerate(turn) if piece == _CLOSE_THINK]
+        head = turn[: closes[-1]] if closes else []
+        body = turn[closes[-1] + 1 :] if closes else turn
+        if _OPEN_THINK in body:
+            # A block opened after that is never closed: the turn ends inside its reasoning,
+            # so it has no answer, and all of it is reasoning. This includes a block the
+            # prompt opened, and an answer written before a block it never closed.
+            return {"role": "assistant", "reasoning_content": render(pieces).strip(), "content": ""}
+        if closes and body and isinstance(body[0], str):
+            body = [body[0].lstrip("\n"), *body[1:]]
+        thoughts = (render(thought).strip() for thought in split(head, _OPEN_THINK, _CLOSE_THINK))
+        reasoning = "\n\n".join(thought for thought in thoughts if thought)
         content, calls = self._parse_calls(body, tools)
         message: dict[str, Any] = {"role": "assistant"}
         if reasoning:
@@ -222,20 +230,29 @@ class Qwen3MessageFormatter(MessageFormatter):
         return body
 
     def _parse_calls(
-        self, text: str, tools: Sequence[Tool] | None
+        self, body: Sequence[Piece], tools: Sequence[Tool] | None
     ) -> tuple[str, list[dict[str, Any]]]:
-        """The content before a turn's tool calls, and the calls. When any of
-        them cannot be read, the whole text is the content and there are none."""
-        head, opened, rest = text.partition("<tool_call>")
-        if not opened:
-            return text, []
-        blocks = _CALL.findall(opened + rest)
-        if _CALL.sub("", opened + rest).strip():
-            return text, []
+        """The content before a turn's tool calls, and the calls. Each call is
+        the text between a <tool_call> tag and its </tool_call>, and only
+        whitespace may follow one. When any of that fails, or a call cannot be
+        read, the whole body is the content and there are none."""
+        if _OPEN_CALL not in body:
+            return render(body), []
+        first = body.index(_OPEN_CALL)
+        blocks: list[str] = []
+        # Each run after an opening tag: the call's text, its closing tag, then whitespace.
+        for run in split(body[first + 1 :], _OPEN_CALL):
+            if run.count(_CLOSE_CALL) != 1:
+                return render(body), []
+            end = run.index(_CLOSE_CALL)
+            inside, after = run[:end], run[end + 1 :]
+            if any(isinstance(piece, Tag) for piece in [*inside, *after]) or render(after).strip():
+                return render(body), []
+            blocks.append(render(inside))
         calls = [self._parse_call(block, tools) for block in blocks]
         if any(call is None for call in calls):
-            return text, []
-        return head.rstrip("\n"), [call for call in calls if call is not None]
+            return render(body), []
+        return render(body[:first]).rstrip("\n"), [call for call in calls if call is not None]
 
     def _parse_call(self, block: str, tools: Sequence[Tool] | None) -> dict[str, Any] | None:
         """The call inside one ``<tool_call>`` block, or None when it is not one.

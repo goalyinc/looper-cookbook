@@ -70,6 +70,12 @@ def muse_glimmer() -> PreTrainedTokenizerFast:
     )
 
 
+def as_ordinary_tokens(tokenizer: PreTrainedTokenizerFast, *texts: str) -> list[int]:
+    """Token ids of ``texts``, each tokenized on its own, so a tag split across
+    two of them is written as ordinary tokens, as a model writes a tag it quotes."""
+    return [token for text in texts for token in tokenizer(text)["input_ids"]]
+
+
 def pieces(tokenizer: PreTrainedTokenizerFast, ids: Sequence[int]) -> list[str]:
     """Token ids as text: each of the model's own tokens by itself, and the
     bytes between two of them as one string."""

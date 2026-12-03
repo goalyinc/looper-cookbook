@@ -12,7 +12,8 @@ Its methods:
   assistant turn. What the model is given to write that turn.
 - ``build_supervised_examples``: a datum per assistant turn.
 - ``parse_response``: a sampled turn read back as a message, with its
-  reasoning and its tool calls.
+  reasoning and its tool calls. A turn with no answer, such as one that
+  ends inside its reasoning, has empty content.
 - ``stop_token_ids``: the token a turn ends on, for ``SamplingParams``.
 - ``continue_prompt``: an episode's next prompt, the tokens so far and then
   the tool replies a sampled turn led to.
@@ -27,10 +28,15 @@ their JSON schemas, ``{"type": "function", "function": {...}}``.
 **A model's module writes text; this class makes it tokens.** A subclass
 writes four things: the prompt of the next assistant turn
 (``format_prompt``), an assistant message as the model writes it after that
-prompt (``format_response``), the reverse of the second (``parse_text``),
-and what follows a sampled turn when tools reply to it
-(``format_continuation``). This class tokenizes the prompt as the model's
-own template is tokenized, whole and with its special tokens as single ids.
+prompt (``format_response``), the reverse of the second, read from the
+turn's pieces (``parse_pieces``), and what follows a sampled turn when tools
+reply to it (``format_continuation``). This class tokenizes the prompt as the
+model's own template is tokenized, whole and with its special tokens as
+single ids.
+
+**A sampled turn's tags are found by token id, never by text.**
+``parse_response`` splits a turn into text and tags at the format's special
+tokens' ids (``_pieces.py``), so a tag the model only quotes stays text.
 
 **An episode's tokens are only appended to**. A turn a model sampled
 is never decoded and written again: ``continue_prompt`` keeps the tokens so
@@ -56,6 +62,7 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar
 
+from looper_cookbook.message_formatters._pieces import Piece, from_tokens
 from looper_sdk import Datum
 
 __all__ = ["Message", "MessageFormatter", "Tool"]
@@ -68,7 +75,7 @@ class MessageFormatter(abc.ABC):
     """One model family's message format, in both directions.
 
     A subclass names the tokens its format is written with and implements
-    ``format_prompt``, ``format_response``, ``parse_text`` and
+    ``format_prompt``, ``format_response``, ``parse_pieces`` and
     ``format_continuation``.
 
     Attributes:
@@ -98,6 +105,9 @@ class MessageFormatter(abc.ABC):
                 )
         self.tokenizer = tokenizer
         self.end_of_turn_id: int = tokenizer.convert_tokens_to_ids(self.end_of_turn)
+        self._tags = {
+            tokenizer.convert_tokens_to_ids(token): token for token in self.special_tokens
+        }
 
     @abc.abstractmethod
     def format_prompt(
@@ -119,14 +129,22 @@ class MessageFormatter(abc.ABC):
         """
 
     @abc.abstractmethod
-    def parse_text(self, text: str, tools: Sequence[Tool] | None = None) -> dict[str, Any]:
-        """The assistant message that the text of a sampled turn holds, its end
-        token removed. The reverse of ``format_response``.
+    def parse_pieces(self, pieces: Sequence[Piece], tools: Sequence[Tool] | None) -> dict[str, Any]:
+        """The assistant message that a sampled turn's pieces hold, its end
+        token removed: its text between the format's special tokens, and
+        those tokens as ``Tag``s. The reverse of ``format_response``.
 
-        It never raises on what a model wrote: a tool call it cannot read
-        stays in the message's content, and the message has no
-        ``tool_calls``. ``tools`` give each call's arguments their types
+        It never fails on what a model wrote. A turn that holds no answer,
+        such as one that ends inside its reasoning, has empty content and its
+        text in ``reasoning_content``. A tool call it cannot read stays in the
+        message's
+        content, and the message has no ``tool_calls``, so the model can be
+        told and try again. ``tools`` give each call's arguments their types
         (``argument_value``).
+
+        Args:
+            pieces: The turn as text and tags (``_pieces.py``).
+            tools: The JSON schemas the prompt listed.
         """
 
     @abc.abstractmethod
@@ -191,7 +209,9 @@ class MessageFormatter(abc.ABC):
         The message is ``{"role": "assistant", "content": ...}``, with the
         turn's ``reasoning_content`` and ``tool_calls`` when it has them. A
         turn cut off before its end token, at ``max_tokens``, parses as far
-        as it goes.
+        as it goes. A turn that holds no answer, such as one that ends inside
+        its reasoning, has empty content and its text in
+        ``reasoning_content``.
 
         Args:
             tokens: The turn's token ids, as the sampler returned them: what
@@ -204,11 +224,9 @@ class MessageFormatter(abc.ABC):
         ended = self.end_of_turn_id in tokens
         if ended:
             tokens = tokens[: tokens.index(self.end_of_turn_id)]
-        return self.parse_text(self.tokenizer.decode(tokens), tools), ended
+        return self.parse_pieces(self._pieces(tokens), tools), ended
 
-    def continue_prompt(
-        self, transcript: Sequence[int], messages: Sequence[Message]
-    ) -> list[int]:
+    def continue_prompt(self, transcript: Sequence[int], messages: Sequence[Message]) -> list[int]:
         """An episode's next prompt, as token ids: ``transcript``, then
         ``messages`` and the opening of the next assistant turn.
 
@@ -264,6 +282,10 @@ class MessageFormatter(abc.ABC):
             )
         tokens = (prompt + response)[:max_seq_len]
         return Datum(tokens=tokens, weights=[0] * len(prompt) + [1] * (len(tokens) - len(prompt)))
+
+    def _pieces(self, tokens: Sequence[int]) -> list[Piece]:
+        """Token ids as text and tags, at the ids of the format's special tokens."""
+        return from_tokens(tokens, self.tokenizer, self._tags)
 
     def _encode(self, text: str) -> list[int]:
         # As a chat template's text is tokenized: it writes its own special tokens.

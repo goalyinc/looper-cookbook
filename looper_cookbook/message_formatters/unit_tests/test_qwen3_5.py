@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from looper_cookbook.message_formatters.qwen3_5 import Qwen3_5MessageFormatter
-from looper_cookbook.message_formatters.unit_tests.tokenizers import pieces
+from looper_cookbook.message_formatters.unit_tests.tokenizers import as_ordinary_tokens, pieces
 
 START, END = "<|im_start|>", "<|im_end|>"
 THINK, END_THINK = "<think>", "</think>"
@@ -254,8 +254,9 @@ def test_a_sampled_turn_reads_back_with_its_reasoning(thinking, qwen_tokenizer) 
     )
 
 
-def test_a_turn_cut_off_while_it_reasons_has_no_content(thinking, direct, qwen_tokenizer) -> None:
+def test_a_turn_cut_off_while_it_reasons_has_no_answer(thinking, direct, qwen_tokenizer) -> None:
     sampled = qwen_tokenizer("6 * 7 is")["input_ids"]
+    # The prompt opened the block, and the turn never closed it.
     assert thinking.parse_response(sampled) == (
         {"role": "assistant", "reasoning_content": "6 * 7 is", "content": ""},
         False,
@@ -264,21 +265,71 @@ def test_a_turn_cut_off_while_it_reasons_has_no_content(thinking, direct, qwen_t
     assert direct.parse_response(sampled) == ({"role": "assistant", "content": "6 * 7 is"}, False)
 
 
-def test_a_block_the_model_writes_after_its_reasoning_stays_in_the_content(
-    thinking, direct, qwen_tokenizer
+@pytest.mark.parametrize(
+    ("mode", "written", "reasoning", "content"),
+    [
+        # A draft answer closed with a second </think> is reasoning: only the last answer counts.
+        ("thinking", "Plan.</think>Draft.</think>Final.", "Plan.\n\nDraft.", "Final."),
+        # A block the model writes after its reasoning is reasoning too.
+        ("thinking", "One.\n</think>\n\n<think>Two.</think>42", "One.\n\nTwo.", "42"),
+        # With thinking off the prompt closed an empty block, and a block the model writes
+        # anyway is still reasoning.
+        ("direct", "<think>Two.</think>42", "Two.", "42"),
+    ],
+)
+def test_only_the_text_after_the_last_block_is_the_answer(
+    mode, written, reasoning, content, thinking, direct, qwen_tokenizer
 ) -> None:
-    sampled = qwen_tokenizer("One.\n</think>\n\n<think>Two.</think>42")["input_ids"]
-    message, _ = thinking.parse_response(sampled)
-    assert message == {
-        "role": "assistant",
-        "reasoning_content": "One.",
-        "content": "<think>Two.</think>42",
-    }
-    again = qwen_tokenizer("<think>Two.</think>42")["input_ids"]
-    assert direct.parse_response(again)[0] == {
-        "role": "assistant",
-        "content": "<think>Two.</think>42",
-    }
+    formatter = thinking if mode == "thinking" else direct
+    message, _ = formatter.parse_response(qwen_tokenizer(written)["input_ids"])
+    assert message == {"role": "assistant", "reasoning_content": reasoning, "content": content}
+
+
+@pytest.mark.parametrize(
+    ("mode", "written"),
+    [
+        # The model ends its turn without ever closing the block the prompt opened.
+        ("thinking", "6 times 7 is 42."),
+        # It answers, then reopens its reasoning and never closes it.
+        ("thinking", "Plan.</think>Answer.\n\n<think>More"),
+        ("direct", "42<think>Second thoughts"),
+    ],
+)
+def test_a_turn_that_ends_inside_its_reasoning_is_all_reasoning(
+    mode, written, thinking, direct, qwen_tokenizer
+) -> None:
+    formatter = thinking if mode == "thinking" else direct
+    sampled = qwen_tokenizer(written + "<|im_end|>")["input_ids"]
+    # It has no answer: the whole reply is reasoning, so an episode ends on it as no_answer.
+    assert formatter.parse_response(sampled) == (
+        {"role": "assistant", "reasoning_content": written, "content": ""},
+        True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("quote", "content"),
+    [
+        # The answer quotes the opening tag: it stays in the answer, not a reopened block.
+        (
+            ("Strip the ", "<", "think> tag before grading."),
+            "Strip the <think> tag before grading.",
+        ),
+        # The answer quotes the closing tag: what comes before the quote stays in the answer.
+        (("Text after ", "</", "think> is the answer."), "Text after </think> is the answer."),
+    ],
+)
+def test_a_tag_the_answer_quotes_is_text_not_a_tag(
+    quote, content, thinking, qwen_tokenizer
+) -> None:
+    # A real tag is the tokenizer's own token; a quoted one is written as ordinary tokens.
+    sampled = qwen_tokenizer("Plan.</think>")["input_ids"] + as_ordinary_tokens(
+        qwen_tokenizer, *quote
+    )
+    assert thinking.parse_response(sampled + [thinking.end_of_turn_id]) == (
+        {"role": "assistant", "reasoning_content": "Plan.", "content": content},
+        True,
+    )
 
 
 FORECAST = {

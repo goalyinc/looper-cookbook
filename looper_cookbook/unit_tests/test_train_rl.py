@@ -111,6 +111,7 @@ def test_a_step_reports_its_episodes_means_and_the_groups_that_train() -> None:
         "stop/max_turns": 0.0,
         "stop/max_turn_tokens": 0.25,
         "stop/max_episode_tokens": 0.25,
+        "stop/no_answer": 0.0,
         "episodes": 4.0,
         "groups": 2.0,
         "groups_trained": 1.0,

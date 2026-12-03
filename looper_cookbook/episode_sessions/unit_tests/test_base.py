@@ -196,6 +196,8 @@ async def test_an_evaluation_attempts_each_task_once_and_names_its_metrics() -> 
         "eval/stop/max_turn_tokens_stderr": 0.0,
         "eval/stop/max_episode_tokens": 0.0,
         "eval/stop/max_episode_tokens_stderr": 0.0,
+        "eval/stop/no_answer": 0.0,
+        "eval/stop/no_answer_stderr": 0.0,
     }
     # Each session was built, run once and closed.
     assert [len(task.closed) for task in tasks] == [1, 1]
@@ -229,13 +231,15 @@ def test_statistics_hold_the_share_each_stop_reason_ended() -> None:
         answered,
         dataclasses.replace(answered, reward=0.0, stop_reason=StopReason.MAX_TURN_TOKENS),
         dataclasses.replace(answered, reward=0.0, stop_reason=StopReason.MAX_EPISODE_TOKENS),
+        dataclasses.replace(answered, reward=0.0, stop_reason=StopReason.NO_ANSWER),
     ]
     statistics = episode_statistics(episodes)
     # Every reason has its share, so a log's columns are the same at every step.
     assert {name: mean for name, (mean, _) in statistics.items() if name != "reward"} == {
-        "stop/answer": 0.5,
+        "stop/answer": 0.4,
         "stop/max_turns": 0.0,
-        "stop/max_turn_tokens": 0.25,
-        "stop/max_episode_tokens": 0.25,
+        "stop/max_turn_tokens": 0.2,
+        "stop/max_episode_tokens": 0.2,
+        "stop/no_answer": 0.2,
     }
-    assert statistics["stop/max_turn_tokens"][1] == pytest.approx(0.25)
+    assert statistics["stop/max_turn_tokens"][1] == pytest.approx(0.2)

@@ -92,6 +92,7 @@ async def test_a_task_without_an_environment_is_one_turn_and_its_verifiers_score
             "turns": 1.0,
             "sampled_tokens": float(len(turn.token_ids)),
             "truncated": 0.0,
+            "no_answer": 0.0,
         },
     )
 
@@ -104,8 +105,49 @@ async def test_a_turn_cut_off_ends_the_episode_unverified() -> None:
         episode = await session.finish()
     assert (episode.stop_reason, episode.reward) == (StopReason.MAX_TURN_TOKENS, 0.0)
     # No verifier ran, so none of its metrics is there.
-    assert episode.metrics == {"turns": 1.0, "sampled_tokens": 7.0, "truncated": 1.0}
+    assert episode.metrics == {
+        "turns": 1.0,
+        "sampled_tokens": 7.0,
+        "truncated": 1.0,
+        "no_answer": 0.0,
+    }
     assert episode.messages[-1] == {"role": "assistant", "content": "#### 42"}
+
+
+@pytest.mark.parametrize(
+    "enable_thinking,reply",
+    [
+        # The answer, then reasoning the model reopened and never closed.
+        (False, "#### 42<think>Let me check that again.<|im_end|>"),
+        # Qwen3.5's thinking prompt opens the block, and the model never closes it.
+        (True, "6 times 7 is 42, so #### 42<|im_end|>"),
+    ],
+)
+async def test_a_turn_that_ends_inside_its_reasoning_scores_0_unverified(
+    enable_thinking: bool, reply: str
+) -> None:
+    formatter = Qwen3_5MessageFormatter(TOKENIZER, enable_thinking=enable_thinking)
+    runtime = dataclasses.replace(RUNTIME, formatter=formatter)
+    async with await task().build(runtime) as session:
+        await session.start()
+        # It ended on its own, and holds the right number, but it has no answer.
+        assert await session.observe(sampled(reply)) is None
+        episode = await session.finish()
+    assert (episode.stop_reason, episode.reward) == (StopReason.NO_ANSWER, 0.0)
+    # No verifier ran, so none of its metrics is there.
+    assert episode.metrics == {
+        "turns": 1.0,
+        "sampled_tokens": float(len(TOKENIZER(reply)["input_ids"])),
+        "truncated": 0.0,
+        "no_answer": 1.0,
+    }
+    # What the model wrote is kept for the episode's logs, as reasoning: it has no answer.
+    written = reply.removesuffix("<|im_end|>")
+    assert episode.messages[-1] == {
+        "role": "assistant",
+        "reasoning_content": written,
+        "content": "",
+    }
 
 
 async def test_tool_calls_run_in_order_and_their_replies_continue_the_prompt() -> None:
@@ -156,6 +198,7 @@ async def test_tool_calls_run_in_order_and_their_replies_continue_the_prompt() -
         "turns": 2.0,
         "sampled_tokens": float(len(called.token_ids) + len(answered.token_ids)),
         "truncated": 0.0,
+        "no_answer": 0.0,
     }
 
 
@@ -244,7 +287,12 @@ async def test_a_turn_cut_off_at_what_the_episode_had_left_names_the_episodes_bu
         assert await session.observe(cut) is None
         episode = await session.finish()
     assert (episode.stop_reason, episode.reward) == (StopReason.MAX_EPISODE_TOKENS, 0.0)
-    assert episode.metrics == {"turns": 1.0, "sampled_tokens": 7.0, "truncated": 1.0}
+    assert episode.metrics == {
+        "turns": 1.0,
+        "sampled_tokens": 7.0,
+        "truncated": 1.0,
+        "no_answer": 0.0,
+    }
 
 
 async def test_a_later_turn_cut_off_at_the_turns_budget_names_the_turns_budget() -> None:

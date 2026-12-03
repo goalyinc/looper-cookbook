@@ -128,7 +128,8 @@ The second datum is longer, because its context includes the first exchange. `ta
 When the sampler returns a turn, it's token ids. `parse_response` reads them back as an assistant message, `{"role": "assistant", "content": ...}`, and also says whether the turn ended on its end token.
 
 - **Reasoning is kept apart from the answer.** A turn that reasoned has its reasoning as `reasoning_content`, and its answer as `content`.
-- **A reply cut off at `max_tokens` didn't end.** It's read as far as it goes. A reply cut off while it was still reasoning has no `content` yet.
+- **A reply cut off at `max_tokens` didn't end.** It's read as far as it goes.
+- **A reply that ends while it's still reasoning has no answer.** That happens if it was cut off while reasoning, or if the model ended its turn without closing its reasoning. Its `content` is empty, and what the model wrote is its `reasoning_content`. In an RL or evaluation run, an attempt that ends this way scores 0, and the verifier never sees it.
 
 This reads one full reply, and the same reply cut off after 4 tokens:
 

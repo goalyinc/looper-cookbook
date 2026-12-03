@@ -36,6 +36,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from looper_cookbook.message_formatters._pieces import Piece, Tag, render, split
 from looper_cookbook.message_formatters.base import (
     Message,
     MessageFormatter,
@@ -77,7 +78,9 @@ _TOOLS_EXAMPLE = (
     'that can span\n"multiple" lines\n</atem:parameter>\n'
     "</atem:invoke>\n</atem:function_calls>"
 )
-_SEGMENT = re.compile(r" to=([^<\s]+)<\|message\|>(.*)", re.DOTALL)
+_RECIPIENT = re.compile(r" to=(\S+)")
+_START, _MESSAGE, _END_OF_MESSAGE = Tag("<|start|>"), Tag("<|message|>"), Tag("<|eom|>")
+
 _INVOKE = re.compile(
     r'<atem:function_calls>\n<atem:invoke name="([^"\n]+)">\n(.*)</atem:invoke>\n'
     r"</atem:function_calls>",
@@ -157,17 +160,31 @@ class MuseGlimmerMessageFormatter(MessageFormatter):
         # A reply names its tool itself here: the calls it answers are tokens already.
         return "".join(_tool_reply(reply, replies) for reply in replies) + "<|start|>assistant"
 
-    def parse_text(self, text: str, tools: Sequence[Tool] | None = None) -> dict[str, Any]:
-        unread = {"role": "assistant", "content": text}
+    def parse_pieces(self, pieces: Sequence[Piece], tools: Sequence[Tool] | None) -> dict[str, Any]:
+        unread = {"role": "assistant", "content": render(pieces)}
         reasoning: list[str] = []
         calls: list[dict[str, Any]] = []
         content: str | None = None
         # Each part of the turn names its recipient; all but the last end with <|eom|>.
-        for segment in filter(None, text.split("<|eom|>")):
-            found = _SEGMENT.fullmatch(segment.removeprefix("<|start|>assistant"))
+        for segment in split(pieces, _END_OF_MESSAGE):
+            if not segment:
+                continue
+            # The prompt wrote the first part's <|start|>assistant; each later part opens its own.
+            opened = segment[0] == _START
+            if opened:
+                segment = segment[1:]
+            if _MESSAGE not in segment:
+                return unread
+            at = segment.index(_MESSAGE)
+            header, body = render(segment[:at]), render(segment[at + 1 :])
+            if opened:
+                if not header.startswith("assistant"):
+                    return unread
+                header = header.removeprefix("assistant")
+            found = _RECIPIENT.fullmatch(header)
             if found is None:
                 return unread
-            recipient, body = found.groups()
+            recipient = found.group(1)
             if recipient == "self":
                 reasoning.append(body)
             elif recipient == "user":

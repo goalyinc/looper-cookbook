@@ -207,8 +207,11 @@ Both attempts score 0, because a cut-off turn isn't an answer, as the next secti
 | `max_turns` | The last turn the task allows called tools. The tools ran, and the attempt ended there | Yes |
 | `max_turn_tokens` | A turn was cut off at one turn's budget | No, it scores 0 |
 | `max_episode_tokens` | The attempt's budget ran out. Either a turn was cut off at what the attempt had left, or the tools replied and no tokens were left for another turn | No, it scores 0, if a turn was cut off. Yes, if no tokens were left for another turn |
+| `no_answer` | A turn ended with no content and no tool calls, such as one whose reasoning the model never closed | No, it scores 0 |
 
 A turn that was cut off, by either budget, isn't an answer. A number or a program cut off partway might be right by accident, so the verifier never sees it, and the episode's `truncated` metric is 1. [Verifiers: Cut-off answers](verifiers.md#cut-off-answers) explains the same rule from the verifier's side.
+
+A turn that ends while the model is still reasoning has no answer either: the formatter reads it with empty `content` and its text in `reasoning_content`. It scores 0 the same way, without the verifier, and the episode's `no_answer` metric is 1. The episode's messages still hold what the model wrote, so you can read it in your logs.
 
 ## The episode
 
@@ -220,7 +223,7 @@ Every session returns an `Episode`, whatever happened during the attempt:
 | `reward` | The verifier's score |
 | `stop_reason` | Why it ended |
 | `messages` | The conversation, made of the task's messages, each of the model's turns as a message, and each tool's reply |
-| `metrics` | Numbers for your logs, from the environment and the verifier, plus `turns`, `sampled_tokens` and `truncated` |
+| `metrics` | Numbers for your logs, from the environment and the verifier, plus `turns`, `sampled_tokens`, `truncated` and `no_answer` |
 
 `episode.datum(group_id, group_size)` turns the episode into training data, as one datum for `forward_backward`. It holds every token in order, with weight 1 on the tokens the model wrote, their log probabilities, and the reward. `group_id` and `group_size` say which group the attempt belongs to, so the loss can compare it with the other attempts at the same task. The RL loops do this for you. Here it is for the sum task's episode:
 
@@ -232,7 +235,7 @@ print([message["role"] for message in episode.messages])
 ```
 
 ```output
-{'passed': 1.0, 'answered': 1.0, 'turns': 2.0, 'sampled_tokens': 50.0, 'truncated': 0.0}
+{'passed': 1.0, 'answered': 1.0, 'turns': 2.0, 'sampled_tokens': 50.0, 'truncated': 0.0, 'no_answer': 0.0}
 400 50.0 1.0 step-1-task-0
 ['user', 'assistant', 'tool', 'assistant']
 ```

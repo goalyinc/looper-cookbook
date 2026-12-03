@@ -54,7 +54,8 @@ refuses.
 
 | File | What it holds |
 |---|---|
-| `base.py` | `MessageFormatter`, the contract: `build_generation_prompt`, `build_supervised_examples` with a datum per assistant turn, `parse_response`, `stop_token_ids`, `continue_prompt`, which adds tool replies after an episode's tokens, and `targets`. A subclass writes text, `format_prompt`, `format_response`, `parse_text` and `format_continuation`, and the base tokenizes it. Also what the formats share: reading a message's content and a tool call's arguments, and reading an argument's text as the type its tool's schema declares |
+| `base.py` | `MessageFormatter`, the contract: `build_generation_prompt`, `build_supervised_examples` with a datum per assistant turn, `parse_response`, `stop_token_ids`, `continue_prompt`, which adds tool replies after an episode's tokens, and `targets`. A subclass writes text, `format_prompt`, `format_response` and `format_continuation`, and the base tokenizes it. It reads a sampled turn with `parse_pieces`, from the text and `Tag` pieces the base splits the turn's tokens into at the format's special tokens' ids, so a tag the model only quotes stays text. Also what the formats share: reading a message's content and a tool call's arguments, and reading an argument's text as the type its tool's schema declares |
+| `_pieces.py` | A sampled turn as text and `Tag` pieces: `from_tokens` splits it at the format's special tokens' ids, so a tag the model only quotes stays text. `render` and `split` for the parsers |
 | `qwen3.py` | `Qwen3MessageFormatter`: ChatML turns, `<think>` blocks, tool calls as JSON, `enable_thinking` |
 | `qwen3_5.py` | `Qwen3_5MessageFormatter`, over Qwen3's: trimmed content, a `<think>` block the prompt opens, tool calls as `<function=…>` and `<parameter=…>` blocks |
 | `qwen3_6.py` | `Qwen3_6MessageFormatter`, over Qwen3.5's: reasoning kept in history with `preserve_thinking`, arguments as JSON |
@@ -79,8 +80,11 @@ refuses.
   `enable_thinking`, `reasoning_effort`. One formatter formats every prompt
   and datum the same way.
 - **What a format cannot hold is refused,** with the turn and the fix named.
-  `parse_text` never raises on what a model wrote: a call it cannot read
-  stays in the content.
+  Parsing never raises on what a model wrote: a call it cannot read
+  stays in the content, so the model can be told and try again. A turn
+  with no answer, such as one that ends inside its reasoning, has empty
+  content and its text in `reasoning_content`; an episode that ends on one
+  scores 0 without verifying.
 - **A sampled turn is never written again.** `continue_prompt` keeps an
   episode's tokens and adds what `format_continuation` writes after them:
   the tool replies and the next turn's opening, as the template writes

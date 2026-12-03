@@ -80,6 +80,7 @@ async def test_a_program_checked_on_the_examples_is_scored_on_the_hidden_tests()
         "turns": 2.0,
         "sampled_tokens": float(sum(len(turn.sequence.token_ids) for turn in episode.turns)),
         "truncated": 0.0,
+        "no_answer": 0.0,
     }
 
 

@@ -280,7 +280,8 @@ The `metrics` are:
 | `episodes`, `groups` | How many attempts and groups the step had |
 | `groups_trained` | How many groups had different rewards, and so actually taught the model something |
 | `truncated` | The share of attempts that were cut off because they hit a length limit |
-| `stop/<reason>` | The share of attempts that ended each [way](episode-sessions.md#why-an-episode-ends), as `stop/answer` (the model answered), `stop/max_turns`, `stop/max_turn_tokens` and `stop/max_episode_tokens` (the last two mean a length limit ended it) |
+| `no_answer` | The share of attempts that ended with no answer, such as reasoning the model never closed |
+| `stop/<reason>` | The share of attempts that ended each [way](episode-sessions.md#why-an-episode-ends), as `stop/answer` (the model answered), `stop/max_turns`, `stop/max_turn_tokens`, `stop/max_episode_tokens` (these two mean a length limit ended it) and `stop/no_answer` (the attempt had no answer) |
 | `turns`, `sampled_tokens` | The average number of turns and of tokens written per attempt |
 | Each environment's and verifier's own metrics | Their average over the attempts that report them, such as `answered` |
 | The evaluation's metrics | At steps that ran an evaluation, named `eval/…`, such as `eval/reward` |

@@ -15,7 +15,8 @@ verifier's config, its environment's config if it has one, and its limits.
 1. the first prompt is the task's messages, with the environment's tools;
 2. a turn is sampled after the prompt, with no more tokens than the episode
    has left;
-3. a turn that calls no tool is the model's answer, and ends the episode.
+3. a turn that calls no tool is the model's answer, and ends the episode,
+   as does a turn with no answer: no content and no tool calls.
    Otherwise each call runs in the environment, in order, and its
    observation is a tool message;
 4. the next prompt is every token so far, then those messages. A sampled
@@ -43,13 +44,18 @@ called no tool; ``MAX_TURNS``, the last turn the task allows called tools,
 which ran; ``MAX_TURN_TOKENS``, a turn cut off at the turn's budget; and
 ``MAX_EPISODE_TOKENS``, the episode's budget ran out: a turn was cut off at
 what the episode had left, or no token was left for another turn after a
-turn's tools replied. An episode whose last turn was cut off, by either
-budget, is not verified: it scores 0. An answer cut off in its reasoning
-may hold the right number by accident.
+turn's tools replied; and ``NO_ANSWER``, a turn ended with no content and
+no tool calls, such as one whose reasoning never closed. An episode whose
+last turn was cut off, by either budget, or held no answer, is not
+verified: it scores 0. An answer cut off in its reasoning may hold the
+right number by accident, and a verifier given a turn with no answer would
+still do its work, which costs money when it calls a paid service. The
+turn's reasoning is kept in the episode's messages, for its logs.
 
 **Its metrics** are its observations' metrics summed, then its verifier's,
-then its own ``turns``, ``sampled_tokens`` and ``truncated``, 1 when its
-last turn was cut off by either budget. Of two with one name, the later in
+then its own ``turns``, ``sampled_tokens``, ``truncated``, 1 when its
+last turn was cut off by either budget, and ``no_answer``, 1 when its
+last turn held no answer. Of two with one name, the later in
 that order is kept.
 
 **Failures.** A call the model got wrong is an observation, and the episode
@@ -189,6 +195,10 @@ class AgentSession(EpisodeSession):
                 StopReason.MAX_EPISODE_TOKENS if self._episode_bound else StopReason.MAX_TURN_TOKENS
             )
             return None
+        if not _has_answer(reply):
+            # No answer to grade, and no calls to run: the episode is over.
+            self._stop_reason = StopReason.NO_ANSWER
+            return None
         replies = list(await self.respond(reply))
         if not replies:
             self._stop_reason = StopReason.ANSWER
@@ -237,9 +247,11 @@ class AgentSession(EpisodeSession):
         if self._stop_reason is None or self._closed:
             raise RuntimeError("finish scores an episode that observe has ended")
         truncated = self._turns[-1].sequence.finish_reason is FinishReason.LENGTH
-        # A turn cut off, by either budget, is not an answer: it scores 0, and no verifier runs.
+        no_answer = self._stop_reason is StopReason.NO_ANSWER
+        # A turn cut off, by either budget, or one with no answer, is not an answer: it
+        # scores 0, and no verifier runs.
         score = Score(reward=0.0)
-        if not truncated:
+        if not (truncated or no_answer):
             score = await self._verifier.verify(tuple(self._messages), self.environment)
         sampled = sum(len(turn.sequence.token_ids) for turn in self._turns)
         self._episode = Episode(
@@ -253,6 +265,7 @@ class AgentSession(EpisodeSession):
                 "turns": float(len(self._turns)),
                 "sampled_tokens": float(sampled),
                 "truncated": float(truncated),
+                "no_answer": float(no_answer),
             },
         )
         return self._episode
@@ -281,3 +294,11 @@ class AgentSession(EpisodeSession):
             stop_token_ids=tuple(stops),
         )
         return SampleRequest(prompt=tuple(self._transcript), params=params)
+
+
+def _has_answer(reply: Message) -> bool:
+    """Whether a reply has content or calls a tool: one with neither, such as
+    one whose reasoning never closed, has no answer to grade."""
+    content = reply.get("content")
+    has_text = bool(content.strip()) if isinstance(content, str) else bool(content)
+    return has_text or bool(reply.get("tool_calls"))
