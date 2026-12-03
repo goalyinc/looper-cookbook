@@ -22,7 +22,7 @@ Each page on the left covers one part:
 | [Sandboxes](sandboxes.md) | Where an environment's commands run, either on your machine or in a Docker container |
 | [Verifiers](verifiers.md) | What scores a finished attempt, for example by checking a final number, or by running a program against hidden tests |
 | [Evaluation](evaluation.md) | Measuring a run on held-out tasks, before and after it trains |
-| [Recipes](recipes.md) | Scripts that run whole jobs, from data to checkpoint. [Code RL](../looper_cookbook/recipes/code_rl/README.md) has a page of its own |
+| [Recipes](recipes.md) | Scripts that run whole jobs, from data to checkpoint. [Code RL](../looper_cookbook/recipes/code_rl/README.md) and [Health RL](../looper_cookbook/recipes/health_rl/README.md) have pages of their own |
 
 ## How an RL task is put together
 

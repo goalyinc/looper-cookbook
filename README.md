@@ -30,6 +30,7 @@ python -m looper_cookbook.recipes.rl_basic --project my-project --steps 20
 | `sft_basic` | Fine-tunes a LoRA on GSM8K or your own conversations |
 | `rl_basic` | Trains on GSM8K and measures held-out performance before and after |
 | `code_rl.train` | Trains on DeepCoder and runs code checks in Docker |
+| `health_rl.train` | Trains on RubricHub's medical rubrics, graded by a judge model, and measures HealthBench |
 | `sampling_basic` | Samples a base model or one of your checkpoints |
 
 Use `--help` for each recipe's options. See the [recipe guide](https://looper.goaly.ai/wiki/recipes.html)

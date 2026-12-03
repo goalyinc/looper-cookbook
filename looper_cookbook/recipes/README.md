@@ -19,10 +19,14 @@ LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.sft_basic
 LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.sft_basic --data my.jsonl --epochs 2
 LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.rl_basic --steps 20
 LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.code_rl.train --problems 32 --eval-problems 16 --steps 4 --batch-size 8
+TRAINING_JUDGE_API_KEY=… LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.health_rl.train --training-judge-url https://your-provider.example/v1 --prompts 64 --steps 4 --batch-size 8 --eval-conversations 0
 LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.sampling_basic --checkpoint sft-basic-1a2b3c4d
 ```
 
 `code_rl` also needs Docker on this machine, where the model's programs run.
+`health_rl` also needs `--training-judge-url`, the API of any provider that serves its
+judge model, with your key for it in `TRAINING_JUDGE_API_KEY`, and the HealthBench grader's key
+in `BENCHMARK_JUDGE_API_KEY`.
 `--help` lists a recipe's flags, and needs no server.
 
 `--model` names the run's model, and the recipe gets that model's formatter
@@ -36,6 +40,7 @@ thinking mode on; Muse Glimmer has no such mode.
 | `sft_basic.py` | An SFT job from its data to its checkpoint. The model's message formatter makes one datum per assistant turn, written as the model's own chat template writes it, and `looper_cookbook.train_sft` trains them, a step per batch of `--batch-size` over `--epochs` passes, submitting ahead and decaying its rate. Its data is GSM8K's train split, or with `--data` a JSONL file of conversations. A LoRA of `--lora-rank` 32 by default, every parameter with `--full` |
 | `rl_basic.py` | An RL job from its problems to its checkpoint. Each problem is a task: the question asked through the model's message formatter, with an instruction to end on `#### <number>`, and a `FinalNumber` verifier that gives 1 when that number is the answer. The run's training client creates its sampler, and `looper_cookbook.train_rl` takes `--steps` steps: `--group-size` attempts at each of `--batch-size` problems, a `Grpo` step, a publish. It measures held-out problems, answered greedily, before its first step, after its last and every `--eval-every` steps. Its problems are GSM8K's train split, measured on its test split, or with `--data` and `--eval-data` JSONL files of `{"question", "answer"}` lines. A LoRA of `--lora-rank` 32 by default, every parameter with `--full` |
 | [code_rl/](code_rl/README.md) | RL on DeepCoder's programming problems: `python -m looper_cookbook.recipes.code_rl.train`. `tasks.py` reads the dataset's four subsets as tasks: an `AgentSession` of two turns over a `CodingEnvironment`, whose `check_solution` runs a problem's first two tests, and a `CodeTestsVerifier` that scores the final program on every test the problem keeps. Programs run in Docker sandboxes on the machine that runs the recipe. It measures DeepCoder's test subsets before and after |
+| [health_rl/](health_rl/README.md) | RL on RubricHub's medical prompts, each graded against its own rubric: `python -m looper_cookbook.recipes.health_rl.train --training-judge-url https://your-provider.example/v1`. `tasks.py` reads the prompts, or `--data`, as one-turn tasks scored by `health_train_reward`, a self-talk check in front of the rubric, both graded by gpt-oss-120B over an API. `healthbench.py` draws the HealthBench conversations it checks, graded by GPT-4.1. It trains with DAPO's loss and overlong penalty |
 | `sampling_basic.py` | A standalone sampler of Qwen3.5-9B's base, of Qwen3.8-27B's with `--model`, or of a checkpoint in the project with `--checkpoint NAME`: every question, a grade-school math problem as `sft_basic.py`'s default data is, sent at once for `--n` completions, each prompted through the model's message formatter with thinking off, as `sft_basic.py` trains. The results are printed as they all arrive, with each request's token counts and the sampler's totals, then the sampler is stopped |
 
 ## The default data
