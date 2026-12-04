@@ -57,7 +57,7 @@ task = AgentSession.Config(
 Use Python 3.12 or newer to install the cookbook.
 
 ```bash
-python -m pip install "goaly-looper-cookbook==0.1.0b1"
+python -m pip install "goaly-looper-cookbook==0.1.0b2"
 python -m looper_cookbook.recipes.sampling_basic --help
 ```
 

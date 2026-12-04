@@ -10,7 +10,7 @@ helpers.
 The PyPI package requires Python 3.12 or newer and installs the Looper SDK.
 
 ```bash
-python -m pip install "goaly-looper-cookbook==0.1.0b1"
+python -m pip install "goaly-looper-cookbook==0.1.0b2"
 ```
 
 Import it as `looper_cookbook`.

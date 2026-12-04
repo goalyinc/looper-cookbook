@@ -12,7 +12,7 @@ requires-python = ">=3.12"
 # to the next major.
 dependencies = [
     # The SDK this tree's loops are written against, raised whenever the cookbook starts to use something newer.
-    "goaly-looper>=0.1.0b4,<1",
+    "goaly-looper>=0.1.0b8,<1",
     # The message formatters' and the loops' tokenizers.
     "transformers>=5.19.0,<6",
     # The training recipes load datasets from the Hugging Face Hub.
