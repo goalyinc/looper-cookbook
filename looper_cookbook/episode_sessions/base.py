@@ -136,7 +136,7 @@ class Episode:
     messages: Sequence[Message]
     metrics: Mapping[str, float]
 
-    def datum(self, group_id: str, group_size: int) -> Datum:
+    def datum(self, group_id: str, group_size: int, *, temperature: float = 1.0) -> Datum:
         """The episode as its one datum: every token in order, weight
         1 on each sampled token and 0 on the rest, the sampler's log
         probabilities, and the episode's reward.
@@ -144,6 +144,7 @@ class Episode:
         Args:
             group_id: The group the episode is compared within.
             group_size: How many episodes the group has.
+            temperature: The temperature its turns were sampled at.
         """
         tokens: list[int] = []
         weights: list[int] = []
@@ -160,6 +161,7 @@ class Episode:
             reward=self.reward,
             group_id=group_id,
             group_size=group_size,
+            temperature=temperature,
         )
 
 

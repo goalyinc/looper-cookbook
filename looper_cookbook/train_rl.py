@@ -77,9 +77,9 @@ class Config:
         params: How each turn is sampled. ``max_tokens`` is one turn's
             token budget. An episode's is its task's,
             ``EpisodeSession.Config.max_episode_tokens``.
-            The loss reads the sampler's log probabilities as the policy's
-            own, which they are only at temperature 1 with no truncation,
-            so any other setting is refused.
+            The trainer scores tokens at ``temperature``, which must be
+            above 0. ``top_p`` must be 1: the sampler's log probabilities
+            are of the untruncated distribution.
         group_size: The attempts at each task, compared within their group:
             an episode's advantage is its reward less its group's mean. A
             group whose rewards are all equal trains nothing.
@@ -124,11 +124,11 @@ class Config:
                 f"group_size must be at least 2, not {self.group_size}: an episode's "
                 "advantage is its reward against the rest of its group"
             )
-        if self.params.temperature != 1.0 or self.params.top_p != 1.0:
+        if self.params.temperature <= 0 or self.params.top_p != 1.0:
             raise ValueError(
                 f"params samples at temperature {self.params.temperature} and top_p "
-                f"{self.params.top_p}: the loss reads the sampler's log probabilities as "
-                "the policy's own, which they are only at temperature 1 and top_p 1"
+                f"{self.params.top_p}: the loss needs a distribution to compare with, at a "
+                "temperature above 0 and top_p 1"
             )
         if self.max_call_tokens < 1:
             raise ValueError(f"max_call_tokens must be at least 1, not {self.max_call_tokens}")
@@ -290,7 +290,9 @@ async def train_step(
     data = [
         [
             dataclasses.replace(episode, reward=episode.reward + penalty).datum(
-                f"step-{step + 1}-task-{index}", len(group)
+                f"step-{step + 1}-task-{index}",
+                len(group),
+                temperature=config.params.temperature,
             )
             for episode, penalty in zip(group, penalties(group, config.length_penalty), strict=True)
         ]

@@ -225,7 +225,7 @@ Every session returns an `Episode`, whatever happened during the attempt:
 | `messages` | The conversation, made of the task's messages, each of the model's turns as a message, and each tool's reply |
 | `metrics` | Numbers for your logs, from the environment and the verifier, plus `turns`, `sampled_tokens`, `truncated` and `no_answer` |
 
-`episode.datum(group_id, group_size)` turns the episode into training data, as one datum for `forward_backward`. It holds every token in order, with weight 1 on the tokens the model wrote, their log probabilities, and the reward. `group_id` and `group_size` say which group the attempt belongs to, so the loss can compare it with the other attempts at the same task. The RL loops do this for you. Here it is for the sum task's episode:
+`episode.datum(group_id, group_size, temperature=...)` turns the episode into training data, as one datum for `forward_backward`. It holds every token in order, with weight 1 on the tokens the model wrote, their log probabilities, and the reward. `group_id` and `group_size` say which group the attempt belongs to, so the loss can compare it with the other attempts at the same task. `temperature` is the one its turns were sampled at, 1 by default. The RL loops do this for you. Here it is for the sum task's episode:
 
 ```python
 print(dict(episode.metrics))

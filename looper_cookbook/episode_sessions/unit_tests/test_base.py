@@ -56,13 +56,14 @@ EPISODE = Episode(
 
 
 def test_an_episode_is_one_datum_with_weight_on_what_was_sampled() -> None:
-    assert EPISODE.datum("step-1-task-0", 4) == Datum(
+    assert EPISODE.datum("step-1-task-0", 4, temperature=0.9) == Datum(
         tokens=(1, 2, 3, 10, 11, 4, 12, 13, 14),
         weights=(0, 0, 0, 1, 1, 0, 1, 1, 1),
         columns={"logprobs": (0.0, 0.0, 0.0, -0.5, -1.0, 0.0, -0.5, -1.0, -1.5)},
         reward=0.5,
         group_id="step-1-task-0",
         group_size=4,
+        temperature=0.9,
     )
 
 

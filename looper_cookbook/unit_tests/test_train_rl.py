@@ -59,8 +59,8 @@ def group(tokens: int, name: str) -> list[Datum]:
     "settings,why",
     [
         ({"group_size": 1}, "group_size must be at least 2"),
-        ({"params": SamplingParams(max_tokens=4, temperature=0.7)}, "only at temperature 1"),
-        ({"params": SamplingParams(max_tokens=4, top_p=0.9)}, "only at temperature 1"),
+        ({"params": SamplingParams(max_tokens=4, temperature=0.0)}, "temperature above 0"),
+        ({"params": SamplingParams(max_tokens=4, top_p=0.9)}, "top_p 1"),
         ({"max_call_tokens": 0}, "max_call_tokens must be at least 1"),
         ({"eval_every": 0}, "eval_every must be at least 1 step, or None, not 0"),
         ({"save_every": -2}, "save_every must be at least 1 step, or None, not -2"),
@@ -69,6 +69,10 @@ def group(tokens: int, name: str) -> list[Datum]:
 def test_a_config_refuses_what_the_loop_cannot_train(settings: dict[str, Any], why: str) -> None:
     with pytest.raises(ValueError, match=why):
         train_rl.Config(**{"params": SAMPLED, **settings})
+
+
+def test_a_config_trains_at_any_temperature_above_0() -> None:
+    train_rl.Config(params=SamplingParams(max_tokens=4, temperature=0.7))
 
 
 def test_a_config_takes_either_loss() -> None:
