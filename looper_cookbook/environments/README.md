@@ -46,6 +46,7 @@ test, and
 | File | What it holds |
 |---|---|
 | `base.py` | `Environment`, the contract: `tools`, `step`, `sandbox` and `close`, built through its `Config`. `Action`, one tool call, and `Observation`, its reply. `tool` writes a tool's JSON schema, and `refusal` says why a call fits none. A subclass writes `tools` and `execute` |
+| `openenv.py` | `OpenEnvEnvironment` exposes a server’s native action schema as the `step` tool and returns each observation as JSON. The recipe supplies the client, action constructor and prompt. |
 | `bash.py` | `BashEnvironment`: one tool, `bash`, for an agent in a terminal |
 | `coding.py` | `CodingEnvironment`: one tool, `check_solution`, which runs a Python program against a problem's tests, as the `code_rl` recipe checks DeepCoder's. `run_tests` is the check itself, for a verifier's hidden tests |
 | `unit_tests/` | Each environment over a sandbox that runs nothing (`sandboxes/unit_tests/scripted.py`). Real processes and containers are `tests/integration/environments/`'s |

@@ -10,6 +10,7 @@ This page covers:
 
 - [Words used on this page](#words-used-on-this-page): tool, action, observation and sandbox.
 - [A shell: `BashEnvironment`](#a-shell-bashenvironment): let the model run shell commands.
+- [An OpenEnv server](#an-openenv-server) exposes the server’s action schema as a tool.
 - [Run a model's tool calls](#run-a-models-tool-calls): how a tool call goes from the model's turn to the environment and back.
 - [Check a program: `CodingEnvironment`](#check-a-program-codingenvironment): let the model test its code against example tests.
 - [An environment of your own](#an-environment-of-your-own): write your own tools.
@@ -23,7 +24,7 @@ This page covers:
 | **Observation** | The tool's reply, which is the text the model reads next, plus numbers for your logs | `'42\n'`, what the command printed |
 | **Sandbox** | Where an environment's commands run, either in a Docker container or, for code you trust, in a folder on your machine. See [Sandboxes](sandboxes.md) | A `python:3.12-slim` container |
 
-The cookbook comes with two environments, in `looper_cookbook.environments`. `BashEnvironment` is a shell, and `CodingEnvironment` checks programs for programming problems.
+The cookbook comes with three environments, in `looper_cookbook.environments`. `BashEnvironment` is a shell, `CodingEnvironment` checks programs for programming problems, and `OpenEnvEnvironment` wraps an OpenEnv server.
 
 ## A shell: `BashEnvironment`
 
@@ -58,6 +59,12 @@ The first command prints nothing, the second prints the program's output, and th
 - **Each command runs in a new shell,** in the sandbox's working folder. Files stay between commands, but a `cd` or a shell variable doesn't. The tool's description tells the model this.
 - **A command returns once everything it started has finished writing output.** To leave a process running in the background, such as a server to test against, send its output to a file, as in `server > server.log 2>&1 &`. The tool's description tells the model this too.
 - **The model sees output as a terminal shows it,** with errors mixed into the normal output. Output longer than `max_output_chars`, 10,000 characters by default, keeps its start and its end, with a note in between saying how much was left out. A status line is added after a command that failed, or that ran longer than `timeout_s`.
+
+## An OpenEnv server
+
+`OpenEnvEnvironment` wraps a fresh OpenEnv client for one episode. Fetch the server’s action schema once with `fetch_action_schema(base_url)` and pass it to `OpenEnvEnvironment.from_client` along with the client, its native action constructor, and any reset arguments. The wrapper takes ownership of the client and resets it. The resulting environment offers a single `step` tool with the server’s schema and returns each new observation as JSON.
+
+Use `async with environment` to release the client when the episode ends. Invalid tool calls return an observation the model can act on. If a step loses its reply, the error ends the attempt because the server may already have applied the action.
 
 ## Run a model's tool calls
 
