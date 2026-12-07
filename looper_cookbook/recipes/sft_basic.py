@@ -47,6 +47,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 from collections.abc import Sequence
 from typing import Any
 from uuid import uuid4
@@ -176,7 +177,11 @@ async def main(args: argparse.Namespace) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="An SFT job: GSM8K, or your conversations.")
     parser.add_argument("--url", default=DEFAULT_BASE_URL)
-    parser.add_argument("--project", default="dev")
+    parser.add_argument(
+        "--project",
+        default=os.environ.get("LOOPER_PROJECT", "my-first-project"),
+        help="the project to save into: $LOOPER_PROJECT, or my-first-project if it is unset",
+    )
     parser.add_argument("--model", default="Qwen/Qwen3.5-9B")
     parser.add_argument("--tokenizer", help="the tokenizer's name or directory; the model's")
     parser.add_argument("--data", help="a JSONL file of conversations; GSM8K without it")

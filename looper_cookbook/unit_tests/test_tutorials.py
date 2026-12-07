@@ -30,7 +30,13 @@ def test_the_tutorials_and_recipes_are_found() -> None:
 
 def test_a_recipe_notebook_is_named_by_its_recipe() -> None:
     names = {path.name for path in RECIPES}
-    assert names == {"lora_sft.ipynb", "full_sft.ipynb", "lora_rl.ipynb", "full_rl.ipynb"}
+    assert names == {
+        "lora_sft.ipynb",
+        "full_sft.ipynb",
+        "lora_rl.ipynb",
+        "full_rl.ipynb",
+        "health_rl.ipynb",
+    }
 
 
 @every_tutorial
@@ -101,8 +107,11 @@ def test_a_tutorial_takes_the_key_from_its_placeholder(path: pathlib.Path) -> No
     cells = notebooks.read(path)
     source = "\n".join(cell.source for cell in cells if cell.kind == "code")
     sessions = source.count("ServiceClient.Config(")
+    # A notebook that runs a recipe's script passes the key in the environment the script reads.
+    scripts = source.count('os.environ["LOOPER_API_KEY"] = API_KEY')
     # The reader pastes the key once, in the settings cell, and every session sends it.
     assert source.count("api_key=API_KEY") == sessions
+    sessions += scripts
     assert notebooks.parameters(cells).get("API_KEY") == ("YOUR_API_KEY" if sessions else None)
 
 
@@ -145,15 +154,15 @@ async def test_record_saves_what_each_code_cell_printed(tmp_path: pathlib.Path) 
     path = tmp_path / "999_example.ipynb"
     saved = saved_notebook(
         path,
-        code_cell('PROJECT = "example"', tags=("parameters",)),
+        code_cell('PROJECT = "my-first-project"', tags=("parameters",)),
         code_cell("import asyncio\n", "await asyncio.sleep(0)\n", "print(PROJECT)\nprint('done')"),
         code_cell("quiet = True"),
     )
-    await notebooks.record(path, {"PROJECT": "dev"})
+    await notebooks.record(path, {"PROJECT": "another-project"})
     expected = copy.deepcopy(saved)
     for count, cell in enumerate(expected["cells"][1:], start=1):
         cell["execution_count"] = count
-    stream = {"name": "stdout", "output_type": "stream", "text": ["dev\n", "done\n"]}
+    stream = {"name": "stdout", "output_type": "stream", "text": ["another-project\n", "done\n"]}
     expected["cells"][2]["outputs"] = [stream]
     assert json.loads(path.read_text(encoding="utf-8")) == expected
 

@@ -9,6 +9,7 @@ docs site's Recipes tab, whose **Open in Colab Notebook** button opens it.
 | `full_sft.ipynb` | [Full SFT on your data](https://looper.goaly.ai/wiki/full-sft.html) | The same, training every weight of `Qwen/Qwen3.5-4B` |
 | `lora_rl.ipynb` | [LoRA RL on your data](https://looper.goaly.ai/wiki/lora-rl.html) | 10 RL steps of a LoRA of `Qwen/Qwen3.5-9B` on your problems, or on GSM8K's, measured on held-out problems before and after, then the two models asked one question |
 | `full_rl.ipynb` | [Full RL on your data](https://looper.goaly.ai/wiki/full-rl.html) | The same, training every weight of `Qwen/Qwen3.5-4B` |
+| `health_rl.ipynb` | [Health RL](https://looper.goaly.ai/wiki/health-rl.html) | The Health RL recipe itself, `health_rl.train`, for 4 steps of a LoRA of `Qwen/Qwen3.5-9B` on RubricHub's medical prompts, with no HealthBench grading |
 
 A notebook is a short trial run: Colab has to stay connected while it
 trains, and the page's ready-made script is for a long run. The full

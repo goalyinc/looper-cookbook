@@ -3,7 +3,7 @@
 The cookbook's entry points: scripts with command-line
 flags, run as modules once the cookbook is installed. Each defaults to
 `https://api.looper.goaly.ai`. Override `--url` to use another API root,
-without `/v1`, such as dev's, `https://dev.api.looper.goaly.ai`.
+without `/v1`.
 
 None has a gate yet. `rl_basic.py` measures held-out problems before and
 after it trains.

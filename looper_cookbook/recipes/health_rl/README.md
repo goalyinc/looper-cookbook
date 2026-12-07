@@ -51,6 +51,8 @@ You need:
 
 The recipe checks for the keys before it starts anything.
 
+To try it first, **Open in Colab Notebook**, at the top of this page, runs a short trial of the recipe in your browser: 4 steps on the first 64 prompts, with no HealthBench grading.
+
 The recipe asks two judge models, each over a chat-completions API.
 
 | Judge | Model | What it grades | Default API | Key |

@@ -4,7 +4,7 @@ New to Looper, or haven't set it up yet? Start with [Introduction to Looper](../
 
 A recipe is a ready-made script that runs a whole job with one command. It loads the data, trains or samples the model, and saves the result. You don't write any code. Most recipes train on your own data. To learn how training works first, on small sample data, start with the [tutorials](../tutorials/index.md).
 
-Before you run a recipe, install the cookbook and put your API key in `LOOPER_API_KEY`, as [Run it](index.md#run-it) shows. Then paste a command from a table below into your terminal, with your own file names. Each recipe saves into the project `dev`; add `--project NAME` to use another. To see every option a recipe takes, and its default, add `--help` to its command.
+Before you run a recipe, install the cookbook and put your API key in `LOOPER_API_KEY`, as [Run it](index.md#run-it) shows. Then paste a command from a table below into your terminal, with your own file names. Each recipe saves into your project, the one in `LOOPER_PROJECT`, or `my-first-project` if you haven't set one; add `--project NAME` to use another. To see every option a recipe takes, and its default, add `--help` to its command.
 
 ## Train on your data
 
@@ -30,7 +30,7 @@ Each of these trains a model for one kind of task, on a public dataset it downlo
 
 | Recipe | What it does | Run it | What you can change |
 |---|---|---|---|
-| Sample a model | Asks a model a few math questions, with no training, and prints its answers. It finds checkpoints in the project `dev` only. | `python -m looper_cookbook.recipes.sampling_basic --checkpoint sft-basic-1a2b3c4d` | `--model`, `--checkpoint`, `--n`, `--max-tokens` |
+| Sample a model | Asks a model a few math questions, with no training, and prints its answers. It finds checkpoints in your project only. | `python -m looper_cookbook.recipes.sampling_basic --checkpoint sft-basic-1a2b3c4d` | `--model`, `--checkpoint`, `--n`, `--max-tokens` |
 
 ## Where to go next
 

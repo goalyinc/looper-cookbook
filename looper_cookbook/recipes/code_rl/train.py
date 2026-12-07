@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 from collections.abc import Sequence
 from uuid import uuid4
@@ -201,7 +202,11 @@ async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
 def arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="RL on DeepCoder's programming problems.")
     parser.add_argument("--url", default=DEFAULT_BASE_URL)
-    parser.add_argument("--project", default="dev")
+    parser.add_argument(
+        "--project",
+        default=os.environ.get("LOOPER_PROJECT", "my-first-project"),
+        help="the project to save into: $LOOPER_PROJECT, or my-first-project if it is unset",
+    )
     parser.add_argument("--model", default="Qwen/Qwen3.5-9B")
     parser.add_argument("--tokenizer", help="the tokenizer's name or directory; the model's")
     parser.add_argument("--thinking", action="store_true", help="let the model reason first")

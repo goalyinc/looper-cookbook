@@ -262,7 +262,11 @@ def arguments() -> argparse.ArgumentParser:
         description="RL on medical questions graded by rubrics, checked on HealthBench."
     )
     parser.add_argument("--url", default=DEFAULT_BASE_URL)
-    parser.add_argument("--project", default="dev")
+    parser.add_argument(
+        "--project",
+        default=os.environ.get("LOOPER_PROJECT", "my-first-project"),
+        help="the project to save into: $LOOPER_PROJECT, or my-first-project if it is unset",
+    )
     parser.add_argument("--model", default="Qwen/Qwen3.5-9B")
     parser.add_argument("--tokenizer", help="the tokenizer's name or directory; the model's")
     parser.add_argument(
