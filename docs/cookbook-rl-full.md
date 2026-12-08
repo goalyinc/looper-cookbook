@@ -28,7 +28,7 @@ This page covers:
 Set `LOOPER_API_KEY` in the shell. From the directory containing your data, add `--full` to the LoRA command:
 
 ```bash
-python -m looper_cookbook.recipes.rl_basic --data my_problems.jsonl --eval-data my_held_out.jsonl --project my-project --full
+python -m looper_cookbook.recipes.rl_basic --data my_problems.jsonl --eval-data my_held_out.jsonl --full
 ```
 
 It trains every weight of `Qwen/Qwen3.5-9B` for 50 steps, at a learning rate of 1e-6, then saves a checkpoint. It measures the held-out problems before the first step and after the last, and prints the share it got right each time. At the end, it prints the checkpoint's name.
@@ -47,12 +47,13 @@ The options you're most likely to change:
 | `--learning-rate` | 1e-6 with `--full` | How big each update is. Keep it far below LoRA's 8e-5. |
 | `--eval-every` | Only before and after | How often to measure the held-out problems. |
 | `--thinking` | Off | Let the model reason before it answers. |
+| `--project` | `my-first-project`, or `LOOPER_PROJECT` if you set it | Where Looper keeps your training runs and checkpoints. Looper creates the project the first time you use it. |
 
 [Choosing settings](../../server/docs/choosing-settings.md#learning-rate) gives starting learning rates for both kinds. Add `--help` to the command to list every option.
 
 ## Run your own script
 
-This script is the LoRA page's script with two changes: the run's `kind` is `Full()`, and the learning rate is much lower. Save it as `rl_full.py`, set `LOOPER_API_KEY` and `LOOPER_PROJECT`, and run it with `python rl_full.py`. It holds out the last `HELD_OUT` problems in your file:
+This script is the LoRA page's script with two changes: the run's `kind` is `Full()`, and the learning rate is much lower. It uses the project in `LOOPER_PROJECT`, or `my-first-project` if you haven't set one. Save it as `rl_full.py`, set `LOOPER_API_KEY`, and run it with `python rl_full.py`. It holds out the last `HELD_OUT` problems in your file:
 
 ```python
 import asyncio
@@ -138,7 +139,7 @@ def report(step):
 
 async def main():
     config = ServiceClient.Config(
-        project=os.environ["LOOPER_PROJECT"],
+        project=os.environ.get("LOOPER_PROJECT", "my-first-project"),
         display_name="rl-full",
     )
     async with await config.build() as service:

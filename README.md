@@ -21,8 +21,8 @@ Set `LOOPER_API_KEY` to your [Looper API key](https://looper.goaly.ai/wiki/quick
 
 ```bash
 export LOOPER_API_KEY="YOUR_API_KEY"
-python -m looper_cookbook.recipes.sft_basic --project my-project
-python -m looper_cookbook.recipes.rl_basic --project my-project --steps 20
+python -m looper_cookbook.recipes.sft_basic
+python -m looper_cookbook.recipes.rl_basic --steps 20
 ```
 
 | Recipe | What it does |

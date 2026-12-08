@@ -61,7 +61,7 @@ Keep some problems out of training, so you can measure the model on problems it 
 Set `LOOPER_API_KEY` in the shell. Run the recipe from the directory containing your data.
 
 ```bash
-python -m looper_cookbook.recipes.rl_basic --data my_problems.jsonl --eval-data my_held_out.jsonl --project my-project
+python -m looper_cookbook.recipes.rl_basic --data my_problems.jsonl --eval-data my_held_out.jsonl
 ```
 
 It trains a LoRA of `Qwen/Qwen3.5-9B` for 50 steps, then saves a checkpoint. Starting the run and its sampler can take a few minutes while Looper finds GPUs. It measures the held-out problems before the first step and after the last, and prints the share it got right each time, such as `before: held out 0.420 ± 0.050; after: held out 0.610 ± 0.049`. At the end, it prints the checkpoint's name.
@@ -80,12 +80,13 @@ The options you're most likely to change:
 | `--learning-rate` | 8e-5 | How big each update is. |
 | `--eval-every` | Only before and after | How often to measure the held-out problems. |
 | `--thinking` | Off | Let the model reason before it answers. |
+| `--project` | `my-first-project`, or `LOOPER_PROJECT` if you set it | Where Looper keeps your training runs and checkpoints. Looper creates the project the first time you use it. |
 
 [Choosing settings](../../server/docs/choosing-settings.md) explains when to change each one. Add `--help` to the command to list every option.
 
 ## Run your own script
 
-This script does the same training as `rl_basic`, and you can change any part of it. Save it as `rl.py`, set `LOOPER_API_KEY` and `LOOPER_PROJECT`, and run it with `python rl.py`. It holds out the last `HELD_OUT` problems in your file:
+This script does the same training as `rl_basic`, and you can change any part of it. It uses the project in `LOOPER_PROJECT`, or `my-first-project` if you haven't set one. Save it as `rl.py`, set `LOOPER_API_KEY`, and run it with `python rl.py`. It holds out the last `HELD_OUT` problems in your file:
 
 ```python
 import asyncio
@@ -172,7 +173,7 @@ def report(step):
 
 async def main():
     config = ServiceClient.Config(
-        project=os.environ["LOOPER_PROJECT"],
+        project=os.environ.get("LOOPER_PROJECT", "my-first-project"),
         display_name="rl",
     )
     async with await config.build() as service:

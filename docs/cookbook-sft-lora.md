@@ -64,7 +64,7 @@ How much data you need depends on what you're teaching. A few hundred good examp
 Set `LOOPER_API_KEY` in the shell. Run the recipe from the directory containing your data.
 
 ```bash
-python -m looper_cookbook.recipes.sft_basic --data my_conversations.jsonl --project my-project
+python -m looper_cookbook.recipes.sft_basic --data my_conversations.jsonl
 ```
 
 It trains a LoRA of `Qwen/Qwen3.5-9B` on your file for one pass, saves a checkpoint, and waits until the checkpoint is ready. Starting the run can take a few minutes while Looper finds GPUs. As it trains, it prints each step's loss. At the end, it prints the checkpoint's name, such as `sft-basic-1a2b3c4d`. Keep that name, because you'll use it to try the model.
@@ -83,12 +83,13 @@ The options you're most likely to change:
 | `--max-seq-len` | 2048 | The longest conversation it can train on, in tokens. |
 | `--thinking` | Off | Turn this on if your assistant messages have `reasoning_content`. |
 | `--checkpoint` | `sft-basic-` and a random id | The checkpoint's name. |
+| `--project` | `my-first-project`, or `LOOPER_PROJECT` if you set it | Where Looper keeps your training runs and checkpoints. Looper creates the project the first time you use it. |
 
 [Choosing settings](../../server/docs/choosing-settings.md) explains when to change each one. Add `--help` to the command to list every option.
 
 ## Run your own script
 
-This script does the same training as `sft_basic`, in about 50 lines you can read and change. Save it as `sft.py`, set `LOOPER_API_KEY` and `LOOPER_PROJECT`, and run it with `python sft.py`:
+This script does the same training as `sft_basic`, in about 50 lines you can read and change. It uses the project in `LOOPER_PROJECT`, or `my-first-project` if you haven't set one. Save it as `sft.py`, set `LOOPER_API_KEY`, and run it with `python sft.py`:
 
 ```python
 import asyncio
@@ -139,7 +140,7 @@ def report(step):
 
 async def main():
     config = ServiceClient.Config(
-        project=os.environ["LOOPER_PROJECT"],
+        project=os.environ.get("LOOPER_PROJECT", "my-first-project"),
         display_name="sft",
     )
     async with await config.build() as service:
@@ -192,7 +193,7 @@ formatter = message_formatter(MODEL, tokenizer, enable_thinking=False)
 
 async def main():
     config = ServiceClient.Config(
-        project=os.environ["LOOPER_PROJECT"],
+        project=os.environ.get("LOOPER_PROJECT", "my-first-project"),
     )
     async with await config.build() as service:
         sampler = await service.create_sampling_client(
