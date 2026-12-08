@@ -36,6 +36,7 @@ def test_a_recipe_notebook_is_named_by_its_recipe() -> None:
         "lora_rl.ipynb",
         "full_rl.ipynb",
         "health_rl.ipynb",
+        "code_rl.ipynb",
     }
 
 
