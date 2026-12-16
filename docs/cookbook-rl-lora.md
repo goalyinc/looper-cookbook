@@ -204,7 +204,7 @@ async def main():
 asyncio.run(main())
 ```
 
-[302: The RL loop on sample data](../tutorials/301_rl_loop.ipynb) walks through this same script, part by part, on sample problems. When you change it for your own problems:
+[302: The RL loop on sample data](../tutorials/302_rl_loop.ipynb) walks through this same script, part by part, on sample problems. When you change it for your own problems:
 
 - **The settings at the top** are the recipe's options. [Choosing settings](../../server/docs/choosing-settings.md) explains when to change each one.
 - **`eval_every=10`** measures the held-out problems every 10 steps, as well as before the first and after the last.
@@ -241,7 +241,7 @@ So for a long run, run your script on a machine that stays on, such as a server 
 | Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
 | Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
 | Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
-| Write your own training loop, with the SDK alone | [201: Your first SFT run](../tutorials/102_first_sft.ipynb) and [301: Your first RL run](../tutorials/103_first_rl.ipynb) |
+| Write your own training loop, with the SDK alone | [201: Your first SFT run](../tutorials/201_first_sft.ipynb) and [301: Your first RL run](../tutorials/301_first_rl.ipynb) |
 | Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
 | Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
 | See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |

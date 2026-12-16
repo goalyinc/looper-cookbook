@@ -50,7 +50,7 @@ rest, each with its output:
 [tool calls](../../docs/message-formatting.md#tools),
 [thinking](../../docs/message-formatting.md#thinking), and what a formatter
 refuses.
-`tutorials/201_chat_data.ipynb` walks through them.
+`tutorials/202_chat_data.ipynb` walks through them.
 
 | File | What it holds |
 |---|---|

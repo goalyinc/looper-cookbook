@@ -18,10 +18,10 @@ Fine-tune a model on examples of the answers you want. You train by hand with th
 
 | # | Tutorial | What you'll learn |
 |---|---|---|
-| 201 | [Your first SFT run](102_first_sft.ipynb) | Train a LoRA by hand, save it and sample it |
-| 202 | [Chat data](201_chat_data.ipynb) | Turn conversations into prompts and training data with a message formatter. No API key needed |
-| 203 | [Operations](104_operations.ipynb) | Why each call has two awaits, and how sending steps ahead keeps the GPUs busy |
-| 204 | [The SFT loop on sample data](202_sft_loop.ipynb) | Fine-tune on a file of conversations with `train_sft.train`, then sample the result |
+| 201 | [Your first SFT run](201_first_sft.ipynb) | Train a LoRA by hand, save it and sample it |
+| 202 | [Chat data](202_chat_data.ipynb) | Turn conversations into prompts and training data with a message formatter. No API key needed |
+| 203 | [Operations](203_operations.ipynb) | Why each call has two awaits, and how sending steps ahead keeps the GPUs busy |
+| 204 | [The SFT loop on sample data](204_sft_loop.ipynb) | Fine-tune on a file of conversations with `train_sft.train`, then sample the result |
 
 Next, train on your own conversations with [LoRA SFT on your data](../docs/cookbook-sft-lora.md).
 
@@ -31,8 +31,8 @@ Train a model on scores, by trial and error. Read the SFT tutorials first: RL us
 
 | # | Tutorial | What you'll learn |
 |---|---|---|
-| 301 | [Your first RL run](103_first_rl.ipynb) | Write each round of RL by hand: sample, score and train |
-| 302 | [The RL loop on sample data](301_rl_loop.ipynb) | Train on math problems with `train_rl.train`, and measure the model before and after |
+| 301 | [Your first RL run](301_first_rl.ipynb) | Write each round of RL by hand: sample, score and train |
+| 302 | [The RL loop on sample data](302_rl_loop.ipynb) | Train on math problems with `train_rl.train`, and measure the model before and after |
 
 Next, train on your own problems with [LoRA RL on your data](../docs/cookbook-rl-lora.md).
 
@@ -43,7 +43,7 @@ Next, train on your own problems with [LoRA RL on your data](../docs/cookbook-rl
 | Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
 | Train with SFT | [LoRA SFT on your data](../docs/cookbook-sft-lora.md) or [Full SFT on your data](../docs/cookbook-sft-full.md) |
 | Train with RL | [LoRA RL on your data](../docs/cookbook-rl-lora.md) or [Full RL on your data](../docs/cookbook-rl-full.md) |
-| Write your own training loop, with the SDK alone | [201: Your first SFT run](102_first_sft.ipynb) and [301: Your first RL run](103_first_rl.ipynb) |
+| Write your own training loop, with the SDK alone | [201: Your first SFT run](201_first_sft.ipynb) and [301: Your first RL run](301_first_rl.ipynb) |
 | Train for a specific task with a ready-made recipe | [Recipes](../docs/recipes.md) |
 | Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
 | See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |
