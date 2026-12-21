@@ -1,6 +1,6 @@
 # Reinforcement learning
 
-The cookbook's RL loops run reinforcement learning for you. You give them a list of tasks and a way to score answers, and they handle the rest. They generate answers, score them, train on the scores, and send the new weights back to the sampler. [How RL works](../../server/docs/how-rl-works.md) explains RL itself, and [How Looper works](../../server/docs/how-looper-works.md) explains how to use parts of the cookbook and choose which parts to build yourself.
+The cookbook's RL loops run reinforcement learning for you. You give them a list of tasks and a way to score answers, and they handle the rest. They generate answers, score them, train on the scores, and send the new weights back to the sampler. [How RL works](https://looper.goaly.ai/wiki/how-rl-works.html) explains RL itself, and [How Looper works](https://looper.goaly.ai/wiki/how-looper-works.html) explains how to use parts of the cookbook and choose which parts to build yourself.
 
 There are two loops:
 
@@ -148,7 +148,7 @@ for step in range(3):
 
 `train_rl.train` runs the training. You give it four things:
 
-- **The training run,** as `training_client`. See [Create a training client](../../server/docs/training.md#create-a-training-client).
+- **The training run,** as `training_client`. See [Create a training client](https://looper.goaly.ai/wiki/training.html#create-a-training-client).
 - **The run's sampler,** as `sampling_client`. Create it from the training client, so it uses the run's own weights.
 - **The dataset** of tasks.
 - **The config,** which sets how answers are written and how many attempts each task gets.
@@ -303,7 +303,7 @@ The loop doesn't check sizes for you. If something doesn't fit, Looper refuses i
 ## What the loop leaves to you
 
 - **The run,** created with its `TrainingConfig`, which sets the model, LoRA or every parameter, its sizes and its optimizer.
-- **The run's sampler,** from [`TrainingClient.create_sampling_client`](../../sdk/docs/api-training.md#trainingclientcreate_sampling_client).
+- **The run's sampler,** from [`TrainingClient.create_sampling_client`](https://looper.goaly.ai/wiki/api-training.html#trainingclientcreate_sampling_client).
 - **The tasks,** including held-out tasks for evaluation.
 - **The final save,** after `train` returns. It takes two lines.
 - **Recording results.** The loop writes no files. Save what you need from each report in `on_step`.
@@ -320,11 +320,11 @@ The loop doesn't check sizes for you. If something doesn't fit, Looper refuses i
 | Choose where the model's commands run | [Sandboxes](sandboxes.md) |
 | Score each attempt | [Verifiers](verifiers.md) |
 | Measure a run on tasks it hasn't trained on | [Evaluation](evaluation.md) |
-| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](https://looper.goaly.ai/wiki/llm-basics.html) |
 | Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
 | Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
 | Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
 | Write your own training loop, with the SDK alone | [201: Your first SFT run](../tutorials/201_first_sft.ipynb) and [301: Your first RL run](../tutorials/301_first_rl.ipynb) |
 | Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
-| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
-| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |
+| Choose a model and its settings | [Available models](https://looper.goaly.ai/wiki/models.html) and [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) |
+| See what each SDK method does and takes | [The SDK reference](https://looper.goaly.ai/wiki/api-reference.html) |

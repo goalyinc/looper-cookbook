@@ -2,7 +2,7 @@
 
 This page takes you from a file of your own examples to a fine-tuned model you can try, using the cookbook. It's the place to start if you want to run supervised fine-tuning (SFT) without writing the training loop yourself.
 
-It trains a **LoRA**: a small set of extra weights on top of the model, which needs fewer GPUs and is enough for most tasks. To train every weight of the model instead, see [Full SFT on your data](cookbook-sft-full.md), and [LoRA or full fine-tuning](../../server/docs/lora-or-full.md) to choose. [How SFT works](../../server/docs/how-sft-works.md) explains what SFT does, if it's new to you.
+It trains a **LoRA**: a small set of extra weights on top of the model, which needs fewer GPUs and is enough for most tasks. To train every weight of the model instead, see [Full SFT on your data](cookbook-sft-full.md), and [LoRA or full fine-tuning](https://looper.goaly.ai/wiki/lora-or-full.html) to choose. [How SFT works](https://looper.goaly.ai/wiki/how-sft-works.html) explains what SFT does, if it's new to you.
 
 There are three ways to run it, and all use the same loop underneath:
 
@@ -22,9 +22,9 @@ This page covers:
 
 ## Before you start
 
-- **Set up the SDK and your key,** as in [Quickstart](../../server/docs/quickstart.md).
+- **Set up the SDK and your key,** as in [Quickstart](https://looper.goaly.ai/wiki/quickstart.html).
 - **Install the cookbook.** [The cookbook](index.md#run-it) shows how to install it from PyPI.
-- **Pick your settings.** Everything on this page uses the starting settings from [Choosing settings](../../server/docs/choosing-settings.md), which work for a first run.
+- **Pick your settings.** Everything on this page uses the starting settings from [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html), which work for a first run.
 
 ## Get your data ready
 
@@ -75,7 +75,7 @@ The options you're most likely to change:
 
 | Option | Default | What it sets |
 |---|---|---|
-| `--model` | `Qwen/Qwen3.5-9B` | The model to train. See [Available models](../../server/docs/models.md). |
+| `--model` | `Qwen/Qwen3.5-9B` | The model to train. See [Available models](https://looper.goaly.ai/wiki/models.html). |
 | `--epochs` | 1 | How many times to go through your file. |
 | `--batch-size` | 64 | How many conversations each training step uses. |
 | `--learning-rate` | 5e-4 | How big each update is. |
@@ -85,7 +85,7 @@ The options you're most likely to change:
 | `--checkpoint` | `sft-basic-` and a random id | The checkpoint's name. |
 | `--project` | `my-first-project`, or `LOOPER_PROJECT` if you set it | Where Looper keeps your training runs and checkpoints. Looper creates the project the first time you use it. |
 
-[Choosing settings](../../server/docs/choosing-settings.md) explains when to change each one. Add `--help` to the command to list every option.
+[Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) explains when to change each one. Add `--help` to the command to list every option.
 
 ## Run your own script
 
@@ -159,7 +159,7 @@ asyncio.run(main())
 
 [204: The SFT loop on sample data](../tutorials/204_sft_loop.ipynb) walks through this same script, part by part, on sample data. When you change it for your own data:
 
-- **`DATA`** is your file. The other settings at the top are the recipe's options; [Choosing settings](../../server/docs/choosing-settings.md) explains when to change each one.
+- **`DATA`** is your file. The other settings at the top are the recipe's options; [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) explains when to change each one.
 - **`enable_thinking=False`** turns off Qwen's thinking mode, since most answers have no reasoning in them. If your assistant messages have `reasoning_content`, set it to `True`. [Message formatting](message-formatting.md) explains the formatter.
 - **For data that isn't a file of conversations,** see [Supervised learning](supervised-learning.md), which explains the dataset and the loop in full.
 
@@ -219,11 +219,11 @@ asyncio.run(main())
 - **If you trained with a `system` message,** put the same one before the question.
 - **Starting a sampler takes a few minutes,** the same as starting a training run.
 
-[Sampling](../../server/docs/sampling.md) explains every option, and [Checkpoint](../../server/docs/checkpoint.md) explains how checkpoints are kept.
+[Sampling](https://looper.goaly.ai/wiki/sampling.html) explains every option, and [Checkpoint](https://looper.goaly.ai/wiki/checkpoint.html) explains how checkpoints are kept.
 
 ## Is it working?
 
-**While it trains, watch the loss.** The loss measures how far the model's predictions are from your examples. It should go down over the run, quickly at first and then more slowly. Each step's loss jumps around, because each batch is different, so look at the trend over many steps rather than at single steps. [Choosing settings](../../server/docs/choosing-settings.md#signs-to-watch-for) lists what to do if it doesn't fall, or if it falls too far.
+**While it trains, watch the loss.** The loss measures how far the model's predictions are from your examples. It should go down over the run, quickly at first and then more slowly. Each step's loss jumps around, because each batch is different, so look at the trend over many steps rather than at single steps. [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html#signs-to-watch-for) lists what to do if it doesn't fall, or if it falls too far.
 
 **After it trains, read what it writes.** A low loss shows the model learned your examples, but not that it does well on new questions. The best check is to keep 20 or so questions out of your training file, ask them to the trained model and the base model, and compare the answers yourself.
 
@@ -233,7 +233,7 @@ There's no automatic score for this, because SFT answers usually can't be marked
 
 Your program has to keep running for the whole training run. The training happens on Looper, but your program sends it each step, and it keeps the session open.
 
-- **If your program stops,** for example because your laptop goes to sleep or a notebook's kernel restarts, Looper stops hearing from it. After 60 seconds, the session expires, and its training run is shut down. See [When a session expires](../../server/docs/session.md#when-a-session-expires).
+- **If your program stops,** for example because your laptop goes to sleep or a notebook's kernel restarts, Looper stops hearing from it. After 60 seconds, the session expires, and its training run is shut down. See [When a session expires](https://looper.goaly.ai/wiki/session.html#when-a-session-expires).
 - **A run can't be resumed from a checkpoint yet.** If the run is shut down partway, you start again from the beginning. Checkpoints you saved are kept, and you can still sample them.
 
 So for a long run, run your script on a machine that stays on, such as a server or a cloud VM, rather than a laptop.
@@ -242,10 +242,10 @@ So for a long run, run your script on a machine that stays on, such as a server 
 
 | To | Read |
 |---|---|
-| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](https://looper.goaly.ai/wiki/llm-basics.html) |
 | Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
 | Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
 | Write your own training loop, with the SDK alone | [201: Your first SFT run](../tutorials/201_first_sft.ipynb) and [301: Your first RL run](../tutorials/301_first_rl.ipynb) |
 | Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
-| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
-| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |
+| Choose a model and its settings | [Available models](https://looper.goaly.ai/wiki/models.html) and [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) |
+| See what each SDK method does and takes | [The SDK reference](https://looper.goaly.ai/wiki/api-reference.html) |

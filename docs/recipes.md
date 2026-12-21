@@ -1,6 +1,6 @@
 # Recipes
 
-New to Looper, or haven't set it up yet? Start with [Introduction to Looper](../../server/docs/overview.md) and the [Quickstart](../../server/docs/quickstart.md).
+New to Looper, or haven't set it up yet? Start with [Introduction to Looper](https://looper.goaly.ai/wiki/introduction.html) and the [Quickstart](https://looper.goaly.ai/wiki/quickstart.html).
 
 A recipe is a ready-made script that runs a whole job with one command. It loads the data, trains or samples the model, and saves the result. You don't write any code. Most recipes train on your own data. To learn how training works first, on small sample data, start with the [tutorials](../tutorials/index.md).
 
@@ -8,7 +8,7 @@ Before you run a recipe, install the cookbook and put your API key in `LOOPER_AP
 
 ## Train on your data
 
-Each of these trains on a file of your own. Start with LoRA: it needs fewer GPUs and is enough for most tasks. [LoRA or full fine-tuning](../../server/docs/lora-or-full.md) helps you choose.
+Each of these trains on a file of your own. Start with LoRA: it needs fewer GPUs and is enough for most tasks. [LoRA or full fine-tuning](https://looper.goaly.ai/wiki/lora-or-full.html) helps you choose.
 
 | Recipe | What it does | Run it | What you can change |
 |---|---|---|---|
@@ -36,10 +36,10 @@ Each of these trains a model for one kind of task, on a public dataset it downlo
 
 | To | Read |
 |---|---|
-| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](https://looper.goaly.ai/wiki/llm-basics.html) |
 | Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
 | Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
 | Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
 | Write your own training loop, with the SDK alone | [201: Your first SFT run](../tutorials/201_first_sft.ipynb) and [301: Your first RL run](../tutorials/301_first_rl.ipynb) |
-| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
-| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |
+| Choose a model and its settings | [Available models](https://looper.goaly.ai/wiki/models.html) and [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) |
+| See what each SDK method does and takes | [The SDK reference](https://looper.goaly.ai/wiki/api-reference.html) |

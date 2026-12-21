@@ -7,7 +7,7 @@ This page trains **every weight** of a model with reinforcement learning (RL), w
 - **LoRA stops improving,** and the held-out score levels off below where you need it.
 - **You want a standalone model.** A full checkpoint downloads as a complete model, while a LoRA downloads as an adapter you load on top of the original.
 
-Full fine-tuning needs many more GPUs, so it costs more, and each checkpoint is a full copy of the model. [LoRA or full fine-tuning](../../server/docs/lora-or-full.md) compares the two.
+Full fine-tuning needs many more GPUs, so it costs more, and each checkpoint is a full copy of the model. [LoRA or full fine-tuning](https://looper.goaly.ai/wiki/lora-or-full.html) compares the two.
 
 To try it first, **Open in Colab Notebook**, at the top of this page, runs a short trial of [the script below](#run-your-own-script) in your browser. It trains `Qwen/Qwen3.5-4B`, a smaller model, so the trial is quicker and cheaper, and then tries the trained model.
 
@@ -39,7 +39,7 @@ The options you're most likely to change:
 
 | Option | Default | What it sets |
 |---|---|---|
-| `--model` | `Qwen/Qwen3.5-9B` | The model to train. See [Available models](../../server/docs/models.md). |
+| `--model` | `Qwen/Qwen3.5-9B` | The model to train. See [Available models](https://looper.goaly.ai/wiki/models.html). |
 | `--steps` | 50 | How many training steps to run. |
 | `--batch-size` | 32 | How many problems each step uses. |
 | `--group-size` | 16 | How many answers the model writes to each problem. |
@@ -49,7 +49,7 @@ The options you're most likely to change:
 | `--thinking` | Off | Let the model reason before it answers. |
 | `--project` | `my-first-project`, or `LOOPER_PROJECT` if you set it | Where Looper keeps your training runs and checkpoints. Looper creates the project the first time you use it. |
 
-[Choosing settings](../../server/docs/choosing-settings.md#learning-rate) gives starting learning rates for both kinds. Add `--help` to the command to list every option.
+[Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html#learning-rate) gives starting learning rates for both kinds. Add `--help` to the command to list every option.
 
 ## Run your own script
 
@@ -176,18 +176,18 @@ asyncio.run(main())
 
 - **The learning rate must be much lower:** about 1e-6, where a LoRA uses 8e-5. With a LoRA's rate, full training changes the model far too much in one step: its answers can fall apart, and the reward drops instead of rising. If that happens, lower the rate further. The RL loops train every step at this one rate.
 - **It needs many more GPUs,** because every weight, and the optimizer's state for each one, has to fit on them. So it costs more per step.
-- **Some models allow shorter examples.** For example, `Qwen/Qwen3.8-27B` trains examples up to 131,072 tokens in full, and 262,144 as a LoRA. [Available models](../../server/docs/models.md#training-models) lists each model's limits.
-- **The checkpoint is the whole model.** You sample it the same way as a LoRA's. A download is a complete model in the standard Hugging Face format, which runs on its own. See [Checkpoint](../../server/docs/checkpoint.md).
+- **Some models allow shorter examples.** For example, `Qwen/Qwen3.8-27B` trains examples up to 131,072 tokens in full, and 262,144 as a LoRA. [Available models](https://looper.goaly.ai/wiki/models.html#training-models) lists each model's limits.
+- **The checkpoint is the whole model.** You sample it the same way as a LoRA's. A download is a complete model in the standard Hugging Face format, which runs on its own. See [Checkpoint](https://looper.goaly.ai/wiki/checkpoint.html).
 - **Everything else stays the same:** your problems, the verifier, the cookbook's loop, and the numbers to watch. See [Is it working?](cookbook-rl-lora.md#is-it-working) and [Keep your program running](cookbook-rl-lora.md#keep-your-program-running) on the LoRA page.
 
 ## Where to go next
 
 | To | Read |
 |---|---|
-| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](https://looper.goaly.ai/wiki/llm-basics.html) |
 | Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
 | Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
 | Write your own training loop, with the SDK alone | [201: Your first SFT run](../tutorials/201_first_sft.ipynb) and [301: Your first RL run](../tutorials/301_first_rl.ipynb) |
 | Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
-| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
-| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |
+| Choose a model and its settings | [Available models](https://looper.goaly.ai/wiki/models.html) and [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) |
+| See what each SDK method does and takes | [The SDK reference](https://looper.goaly.ai/wiki/api-reference.html) |

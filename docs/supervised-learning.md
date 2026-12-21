@@ -17,7 +17,7 @@ Words used on this page:
 | Word | Meaning |
 |---|---|
 | **Conversation** | A list of chat messages, such as a user's question and the assistant's reply. Your data is a file of these. |
-| **Datum** | One training example. It holds a reply's prompt as context, and the reply itself as the tokens the model learns to write. See [Prepare data](../../server/docs/training.md#prepare-data). |
+| **Datum** | One training example. It holds a reply's prompt as context, and the reply itself as the tokens the model learns to write. See [Prepare data](https://looper.goaly.ai/wiki/training.html#prepare-data). |
 | **Batch** | The datums trained in one optimizer step. |
 | **Step** | One optimizer step, which updates the model's weights once, from one batch. |
 | **Pass** | One time through every conversation in your data. Also called an epoch. |
@@ -119,7 +119,7 @@ print(results[-1].loss_sum / results[-1].weighted_targets)
 
 `train(training_client, dataset, config, *, steps, on_step=None)` trains the run from its current step up to step `steps`, one step per batch, and returns each step's result. Here, `4 * len(dataset)` steps is four passes over the data. The last line prints the final step's loss per target token.
 
-This assumes you've already created `training_client`, as [Create a training client](../../server/docs/training.md#create-a-training-client) shows.
+This assumes you've already created `training_client`, as [Create a training client](https://looper.goaly.ai/wiki/training.html#create-a-training-client) shows.
 
 ## The config
 
@@ -127,14 +127,14 @@ This assumes you've already created `training_client`, as [Create a training cli
 |---|---|---|
 | `learning_rate` | No default, so you must set it | The learning rate of the run's first step. |
 | `schedule` | `"linear"` | How the learning rate changes over the steps. `"linear"` and `"cosine"` lower it over the steps, so it would reach 0 at the step after the last, and `"constant"` keeps it the same. The run's optimizer doesn't keep a schedule itself, so the loop sets each step's rate. |
-| `steps_ahead` | 1 | How many steps the loop sends ahead of the one it's waiting on, so the run never waits for your machine. See [Submit ahead](../../server/docs/training.md#submit-ahead). |
+| `steps_ahead` | 1 | How many steps the loop sends ahead of the one it's waiting on, so the run never waits for your machine. See [Submit ahead](https://looper.goaly.ai/wiki/training.html#submit-ahead). |
 | `max_call_tokens` | 1,000,000 | The most tokens one call to Looper carries. A bigger batch is split over several calls, whose gradients are added up into the one step. |
 
 ## What the loop leaves to you
 
 - **The training run,** created with its `TrainingConfig`, which sets the model, LoRA or all parameters, and its sizes.
 - **The dataset.**
-- **Saving the model,** once `train` returns. See [Checkpoint](../../server/docs/checkpoint.md).
+- **Saving the model,** once `train` returns. See [Checkpoint](https://looper.goaly.ai/wiki/checkpoint.html).
 
 `looper_cookbook/train_sft.py` is short enough to read. If your training needs to work differently, you can copy it into your project and change it.
 
@@ -148,11 +148,11 @@ This assumes you've already created `training_client`, as [Create a training cli
 | Choose where the model's commands run | [Sandboxes](sandboxes.md) |
 | Score each attempt | [Verifiers](verifiers.md) |
 | Measure a run on tasks it hasn't trained on | [Evaluation](evaluation.md) |
-| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](https://looper.goaly.ai/wiki/llm-basics.html) |
 | Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
 | Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
 | Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
 | Write your own training loop, with the SDK alone | [201: Your first SFT run](../tutorials/201_first_sft.ipynb) and [301: Your first RL run](../tutorials/301_first_rl.ipynb) |
 | Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
-| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
-| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |
+| Choose a model and its settings | [Available models](https://looper.goaly.ai/wiki/models.html) and [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) |
+| See what each SDK method does and takes | [The SDK reference](https://looper.goaly.ai/wiki/api-reference.html) |

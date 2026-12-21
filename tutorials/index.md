@@ -1,6 +1,6 @@
 # Tutorials
 
-New to Looper? Start with [Introduction to Looper](../../server/docs/overview.md) and the [Quickstart](../../server/docs/quickstart.md).
+New to Looper? Start with [Introduction to Looper](https://looper.goaly.ai/wiki/introduction.html) and the [Quickstart](https://looper.goaly.ai/wiki/quickstart.html).
 
 **Tutorials or recipes?** The tutorials teach you how training on Looper works, one step at a time, using small sample data that comes with them. The [recipes](../docs/recipes.md) do the real job: they train a model on your own data, with one command or a short script. If you already have your data and know how SFT or RL works, skip the tutorials and go to the [recipes](../docs/recipes.md).
 
@@ -40,10 +40,10 @@ Next, train on your own problems with [LoRA RL on your data](../docs/cookbook-rl
 
 | To | Read |
 |---|---|
-| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](https://looper.goaly.ai/wiki/llm-basics.html) |
 | Train with SFT | [LoRA SFT on your data](../docs/cookbook-sft-lora.md) or [Full SFT on your data](../docs/cookbook-sft-full.md) |
 | Train with RL | [LoRA RL on your data](../docs/cookbook-rl-lora.md) or [Full RL on your data](../docs/cookbook-rl-full.md) |
 | Write your own training loop, with the SDK alone | [201: Your first SFT run](201_first_sft.ipynb) and [301: Your first RL run](301_first_rl.ipynb) |
 | Train for a specific task with a ready-made recipe | [Recipes](../docs/recipes.md) |
-| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
-| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |
+| Choose a model and its settings | [Available models](https://looper.goaly.ai/wiki/models.html) and [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) |
+| See what each SDK method does and takes | [The SDK reference](https://looper.goaly.ai/wiki/api-reference.html) |

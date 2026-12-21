@@ -28,7 +28,7 @@ Words used on this page:
 | **Message** | One entry in a conversation, such as the user's question or the model's reply. |
 | **Turn** | One message from the assistant, which is what the model writes in one go. |
 | **Prompt** | The token ids the sampler is given. They hold the conversation so far, then the start of the next assistant turn. |
-| **Datum** | One training example, made of token ids plus a weight for each, and, for RL, the answer's reward, group and logprobs. See [Prepare data](../../server/docs/training.md#prepare-data). |
+| **Datum** | One training example, made of token ids plus a weight for each, and, for RL, the answer's reward, group and logprobs. See [Prepare data](https://looper.goaly.ai/wiki/training.html#prepare-data). |
 | **Target** | A token the model is trained to write, with weight 1. The rest of a datum is context, with weight 0. |
 | **End token** | The special token that ends a turn, such as `<|im_end|>`. The sampler stops on it. |
 | **Reasoning** | The thinking a reasoning model writes before its answer. It's kept apart from the answer as `reasoning_content`. |
@@ -90,7 +90,7 @@ print(repr(tokenizer.decode(prompt)))
 
 The prompt ends with `<|im_start|>assistant`, where the model's reply begins. The empty `<think>` block is there because this formatter was built with thinking off.
 
-[Sampling](../../server/docs/sampling.md#generate-answers) shows how to send the prompt and its parameters to a sampler.
+[Sampling](https://looper.goaly.ai/wiki/sampling.html#generate-answers) shows how to send the prompt and its parameters to a sampler.
 
 ## Datums for a run
 
@@ -303,11 +303,11 @@ Some conversations can't be written in a model's format. Rather than build a wro
 | Choose where the model's commands run | [Sandboxes](sandboxes.md) |
 | Score each attempt | [Verifiers](verifiers.md) |
 | Measure a run on tasks it hasn't trained on | [Evaluation](evaluation.md) |
-| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](https://looper.goaly.ai/wiki/llm-basics.html) |
 | Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
 | Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
 | Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
 | Write your own training loop, with the SDK alone | [201: Your first SFT run](../tutorials/201_first_sft.ipynb) and [301: Your first RL run](../tutorials/301_first_rl.ipynb) |
 | Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
-| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
-| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |
+| Choose a model and its settings | [Available models](https://looper.goaly.ai/wiki/models.html) and [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) |
+| See what each SDK method does and takes | [The SDK reference](https://looper.goaly.ai/wiki/api-reference.html) |

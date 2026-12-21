@@ -6,7 +6,7 @@ Install the cookbook from PyPI as `goaly-looper-cookbook` and import it as `loop
 
 ## The cookbook or the SDK
 
-You can use as much or as little of the cookbook as you like. You can run a loop as it is and swap in your own pieces, copy a loop and change it, or write your own loop with the SDK alone. [Customize the cookbook](../../server/docs/customize.md) shows how to write each piece. [How Looper works](../../server/docs/how-looper-works.md) explains what Looper, the SDK and the cookbook each do, and how to choose.
+You can use as much or as little of the cookbook as you like. You can run a loop as it is and swap in your own pieces, copy a loop and change it, or write your own loop with the SDK alone. [Customize the cookbook](https://looper.goaly.ai/wiki/customize.html) shows how to write each piece. [How Looper works](https://looper.goaly.ai/wiki/how-looper-works.html) explains what Looper, the SDK and the cookbook each do, and how to choose.
 
 ## What is in it
 
@@ -75,11 +75,11 @@ You need to set `LOOPER_API_KEY` to call Looper. The examples on these pages tha
 | Choose where the model's commands run | [Sandboxes](sandboxes.md) |
 | Score each attempt | [Verifiers](verifiers.md) |
 | Measure a run on tasks it hasn't trained on | [Evaluation](evaluation.md) |
-| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](https://looper.goaly.ai/wiki/llm-basics.html) |
 | Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
 | Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
 | Train with RL | [LoRA RL on your data](cookbook-rl-lora.md) or [Full RL on your data](cookbook-rl-full.md) |
 | Write your own training loop, with the SDK alone | [201: Your first SFT run](../tutorials/201_first_sft.ipynb) and [301: Your first RL run](../tutorials/301_first_rl.ipynb) |
 | Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
-| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
-| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |
+| Choose a model and its settings | [Available models](https://looper.goaly.ai/wiki/models.html) and [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) |
+| See what each SDK method does and takes | [The SDK reference](https://looper.goaly.ai/wiki/api-reference.html) |

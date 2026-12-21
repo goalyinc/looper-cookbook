@@ -2,9 +2,9 @@
 
 This page takes you from a file of your own problems to a model trained with reinforcement learning (RL), using the cookbook. It's the place to start if you want to run RL without writing the training loop yourself.
 
-It trains a **LoRA**: a small set of extra weights on top of the model, which needs fewer GPUs and is enough for most tasks. To train every weight of the model instead, see [Full RL on your data](cookbook-rl-full.md), and [LoRA or full fine-tuning](../../server/docs/lora-or-full.md) to choose.
+It trains a **LoRA**: a small set of extra weights on top of the model, which needs fewer GPUs and is enough for most tasks. To train every weight of the model instead, see [Full RL on your data](cookbook-rl-full.md), and [LoRA or full fine-tuning](https://looper.goaly.ai/wiki/lora-or-full.html) to choose.
 
-In RL, you don't give the model example answers. You give it problems, and a way to check its answers. The model writes several answers to each problem, each answer gets a score, called its **reward**, and the model learns to write answers like the ones that scored well. [How RL works](../../server/docs/how-rl-works.md) explains this in more detail.
+In RL, you don't give the model example answers. You give it problems, and a way to check its answers. The model writes several answers to each problem, each answer gets a score, called its **reward**, and the model learns to write answers like the ones that scored well. [How RL works](https://looper.goaly.ai/wiki/how-rl-works.html) explains this in more detail.
 
 There are three ways to run it, and all use the same loop underneath:
 
@@ -24,9 +24,9 @@ This page covers:
 
 ## Before you start
 
-- **Set up the SDK and your key,** as in [Quickstart](../../server/docs/quickstart.md).
+- **Set up the SDK and your key,** as in [Quickstart](https://looper.goaly.ai/wiki/quickstart.html).
 - **Install the cookbook.** [The cookbook](index.md#run-it) shows how to install it from PyPI.
-- **Pick your settings.** Everything on this page uses the starting settings from [Choosing settings](../../server/docs/choosing-settings.md), which work for a first run.
+- **Pick your settings.** Everything on this page uses the starting settings from [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html), which work for a first run.
 
 ## Choose your problems
 
@@ -72,7 +72,7 @@ The options you're most likely to change:
 
 | Option | Default | What it sets |
 |---|---|---|
-| `--model` | `Qwen/Qwen3.5-9B` | The model to train. See [Available models](../../server/docs/models.md). |
+| `--model` | `Qwen/Qwen3.5-9B` | The model to train. See [Available models](https://looper.goaly.ai/wiki/models.html). |
 | `--steps` | 50 | How many training steps to run. |
 | `--batch-size` | 32 | How many problems each step uses. |
 | `--group-size` | 16 | How many answers the model writes to each problem. |
@@ -82,7 +82,7 @@ The options you're most likely to change:
 | `--thinking` | Off | Let the model reason before it answers. |
 | `--project` | `my-first-project`, or `LOOPER_PROJECT` if you set it | Where Looper keeps your training runs and checkpoints. Looper creates the project the first time you use it. |
 
-[Choosing settings](../../server/docs/choosing-settings.md) explains when to change each one. Add `--help` to the command to list every option.
+[Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) explains when to change each one. Add `--help` to the command to list every option.
 
 ## Run your own script
 
@@ -206,12 +206,12 @@ asyncio.run(main())
 
 [302: The RL loop on sample data](../tutorials/302_rl_loop.ipynb) walks through this same script, part by part, on sample problems. When you change it for your own problems:
 
-- **The settings at the top** are the recipe's options. [Choosing settings](../../server/docs/choosing-settings.md) explains when to change each one.
+- **The settings at the top** are the recipe's options. [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) explains when to change each one.
 - **`eval_every=10`** measures the held-out problems every 10 steps, as well as before the first and after the last.
-- **`max_concurrent_sequences`** is how many answers the sampler writes at once, up to 192. 192 fits every model's sampler for a LoRA run, so you can change `MODEL` without changing it. See [Sampling sizes](../../server/docs/models.md#sampling-sizes).
+- **`max_concurrent_sequences`** is how many answers the sampler writes at once, up to 192. 192 fits every model's sampler for a LoRA run, so you can change `MODEL` without changing it. See [Sampling sizes](https://looper.goaly.ai/wiki/models.html#sampling-sizes).
 - **This script uses the sync loop,** which suits short problems like these. For slow or long-horizon tasks, use `train_rl_async`: see [Choose sync or async RL](reinforcement-learning.md#choose-sync-or-async-rl).
 
-To use your own way of scoring, replace `FinalNumber.Config(...)` in `task` with your verifier's config: [Define your own verifier](../../server/docs/customize.md#define-your-own-verifier) shows how to write one, and [Customize the cookbook](../../server/docs/customize.md) also covers giving the model your own tools. [Reinforcement learning](reinforcement-learning.md) explains the loop in full.
+To use your own way of scoring, replace `FinalNumber.Config(...)` in `task` with your verifier's config: [Define your own verifier](https://looper.goaly.ai/wiki/customize.html#define-your-own-verifier) shows how to write one, and [Customize the cookbook](https://looper.goaly.ai/wiki/customize.html) also covers giving the model your own tools. [Reinforcement learning](reinforcement-learning.md) explains the loop in full.
 
 To try the trained model, use `try.py` from [Try the trained model](cookbook-sft-lora.md#try-the-trained-model), with the same instruction after your question.
 
@@ -229,7 +229,7 @@ With a small held-out set, the score can change by a few points by chance. [Read
 
 Your program has to keep running for the whole training run. The training happens on Looper, but your program sends it each step, and it keeps the session open.
 
-- **If your program stops,** for example because your laptop goes to sleep or a notebook's kernel restarts, Looper stops hearing from it. After 60 seconds, the session expires, and its training run and sampler are shut down. See [When a session expires](../../server/docs/session.md#when-a-session-expires).
+- **If your program stops,** for example because your laptop goes to sleep or a notebook's kernel restarts, Looper stops hearing from it. After 60 seconds, the session expires, and its training run and sampler are shut down. See [When a session expires](https://looper.goaly.ai/wiki/session.html#when-a-session-expires).
 - **A run can't be resumed from a checkpoint yet.** If the run is shut down partway, you start again from the beginning. Checkpoints you saved are kept, and you can still sample them. To save along the way, set `save_every` in `train_rl.Config`.
 
 So for a long run, run your script on a machine that stays on, such as a server or a cloud VM, rather than a laptop.
@@ -238,10 +238,10 @@ So for a long run, run your script on a machine that stays on, such as a server 
 
 | To | Read |
 |---|---|
-| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](../../server/docs/llm-basics.md) |
+| Learn how LLMs work, if they're new to you. Skip this if you already know | [LLM Basics & Terminology](https://looper.goaly.ai/wiki/llm-basics.html) |
 | Learn step by step, in Colab notebooks | [The tutorials](../tutorials/index.md), starting with [101: Hello Looper](../tutorials/101_hello_looper.ipynb) |
 | Train with SFT | [LoRA SFT on your data](cookbook-sft-lora.md) or [Full SFT on your data](cookbook-sft-full.md) |
 | Write your own training loop, with the SDK alone | [201: Your first SFT run](../tutorials/201_first_sft.ipynb) and [301: Your first RL run](../tutorials/301_first_rl.ipynb) |
 | Train for a specific task with a ready-made recipe | [Recipes](recipes.md) |
-| Choose a model and its settings | [Available models](../../server/docs/models.md) and [Choosing settings](../../server/docs/choosing-settings.md) |
-| See what each SDK method does and takes | [The SDK reference](../../sdk/docs/api-reference.md) |
+| Choose a model and its settings | [Available models](https://looper.goaly.ai/wiki/models.html) and [Choosing settings](https://looper.goaly.ai/wiki/choosing-settings.html) |
+| See what each SDK method does and takes | [The SDK reference](https://looper.goaly.ai/wiki/api-reference.html) |
