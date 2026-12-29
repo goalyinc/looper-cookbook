@@ -5,6 +5,10 @@ flags, run as modules once the cookbook is installed. Each defaults to
 `https://api.looper.goaly.ai`. Override `--url` to use another API root,
 without `/v1`.
 
+The training recipes pass the planned final optimizer step as `expected_steps`
+when creating the run. SFT uses epochs times the
+number of batches. RL uses `--steps`. The loops still control when to stop.
+
 None has a gate yet. `rl_basic.py` measures held-out problems before and
 after it trains.
 

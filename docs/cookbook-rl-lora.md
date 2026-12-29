@@ -178,7 +178,9 @@ async def main():
     )
     async with await config.build() as service:
         print("starting the run and its sampler, which can take a few minutes...")
-        training_client = await service.create_training_client(training, timeout_s=20 * 60)
+        training_client = await service.create_training_client(
+            training, expected_steps=STEPS, timeout_s=20 * 60
+        )
         sampler = await training_client.create_sampling_client(
             max_seq_len=episode_tokens,
             max_concurrent_sequences=min(192, BATCH_SIZE * GROUP_SIZE),

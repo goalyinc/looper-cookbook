@@ -206,7 +206,9 @@ async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
             # The new run starts at the save's step, with its weights and optimizer state.
             training = dataclasses.replace(training, model=None, init_checkpoint_id=saved.id)
         print("starting the run and its sampler; each can take minutes")
-        training_client = await service.create_training_client(training, timeout_s=20 * 60)
+        training_client = await service.create_training_client(
+            training, expected_steps=args.steps, timeout_s=20 * 60
+        )
         sampling_client = await training_client.create_sampling_client(
             max_seq_len=longest,
             # The most answers ever in flight: the step's and those of the steps ahead.

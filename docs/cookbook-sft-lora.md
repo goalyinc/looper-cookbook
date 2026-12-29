@@ -145,7 +145,9 @@ async def main():
     )
     async with await config.build() as service:
         print("starting the run, which can take a few minutes...")
-        training_client = await service.create_training_client(training, timeout_s=20 * 60)
+        training_client = await service.create_training_client(
+            training, expected_steps=steps, timeout_s=20 * 60
+        )
         await train_sft.train(training_client, dataset, loop_config, steps=steps, on_step=report)
 
         name = f"sft-{uuid4().hex[:8]}"

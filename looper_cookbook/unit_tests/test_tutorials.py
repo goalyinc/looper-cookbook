@@ -4,6 +4,7 @@ as it is."""
 
 from __future__ import annotations
 
+import ast
 import copy
 import json
 import pathlib
@@ -101,6 +102,18 @@ def test_a_tutorial_pins_its_package_in_the_first_code_cell(path: pathlib.Path) 
     assert pins == [(package, version)]
     assert code[0].startswith("%pip install ")
     assert f'"{package}=={version}"' in code[0]
+
+
+@every_notebook
+def test_training_cells_report_their_planned_final_step(path: pathlib.Path) -> None:
+    for cell in notebooks.read(path):
+        if cell.kind != "code":
+            continue
+        tree = ast.parse(notebooks.python(cell.source))
+        for call in ast.walk(tree):
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute):
+                if call.func.attr == "create_training_client":
+                    assert any(arg.arg == "expected_steps" for arg in call.keywords)
 
 
 @every_notebook

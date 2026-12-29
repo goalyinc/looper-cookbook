@@ -188,7 +188,9 @@ async def main(args: argparse.Namespace) -> None:
     config = ServiceClient.Config(base_url=args.url, project=args.project, display_name="rl-basic")
     async with await config.build() as service:
         print("starting the run and its sampler; each can take minutes")
-        training_client = await service.create_training_client(training, timeout_s=20 * 60)
+        training_client = await service.create_training_client(
+            training, expected_steps=args.steps, timeout_s=20 * 60
+        )
         sampler = await training_client.create_sampling_client(
             max_seq_len=longest,
             max_concurrent_sequences=min(args.concurrency, args.batch_size * args.group_size),
