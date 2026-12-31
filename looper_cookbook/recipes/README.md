@@ -45,20 +45,12 @@ from `looper_cookbook.message_formatters.models`. `sft_basic.py` and
 `--model meta-models/Muse-Glimmer-30B`. `--thinking` turns a Qwen model's
 thinking mode on; Muse Glimmer has no such mode.
 
-### Recovering a notebook run
+### Resuming a run
 
-All six training notebooks ask Looper to save completed updates if the training
-loop raises an error. Keep the runtime connected until the save is ready.
-After fixing the error, copy the printed `RESUME_FROM` setting and rerun with
-the same project, model, data, seed, batch size, learning rate and target.
-The new run loads the trainable weights, optimizer state and step from Looper.
-A weights export alone cannot resume training. The notebook rebuilds its data
-and schedule. Asynchronous sampling may repeat or skip individual tasks.
-
-If there is no confirmed new step or training stopped during a partial update,
-check the project's **Checkpoints** page for an earlier ready save. Stopping the
-runtime or losing the session can prevent a save. Code RL and Health RL also
-accept `--resume-from NAME` on the command line.
+Code RL and Health RL continue from a saved state: pass `--resume-from NAME`
+to the script, or set `RESUME_FROM` in their notebooks, with a ready state
+checkpoint in the same project. Keep your model, data, seed, batch size and
+learning rate, and choose a final step above the saved one.
 
 | File | What it does |
 |---|---|
@@ -67,7 +59,6 @@ accept `--resume-from NAME` on the command line.
 | [code_rl/](code_rl/README.md) | RL on DeepCoder's programming problems: `python -m looper_cookbook.recipes.code_rl.train`. `tasks.py` reads the dataset's four subsets as tasks: an `AgentSession` of two turns over a `CodingEnvironment`, whose `check_solution` runs a problem's first two tests, and a `CodeTestsVerifier` that scores the final program on every test the problem keeps. Programs run in Docker sandboxes on the machine that runs the recipe. It measures DeepCoder's test subsets before and after |
 | [health_rl/](health_rl/README.md) | RL on RubricHub's medical prompts, each graded against its own rubric: `python -m looper_cookbook.recipes.health_rl.train --training-judge-url https://your-provider.example/v1`. `tasks.py` reads the prompts, or `--data`, as one-turn tasks scored by `health_train_reward`, a self-talk check in front of the rubric, both graded by gpt-oss-120B over an API. `healthbench.py` draws the HealthBench conversations it checks, graded by GPT-4.1. It trains with DAPO's loss and overlong penalty |
 | `sampling_basic.py` | A standalone sampler of Qwen3.5-9B's base, of Qwen3.8-27B's with `--model`, or of a checkpoint in the project with `--checkpoint NAME`: every question, a grade-school math problem as `sft_basic.py`'s default data is, sent at once for `--n` completions, each prompted through the model's message formatter with thinking off, as `sft_basic.py` trains. The results are printed as they all arrive, with each request's token counts and the sampler's totals, then the sampler is stopped |
-| `recovery.py` | What a recipe does around a loop it runs, on its open session. `await recovery.prepare(training, steps=steps)` starts a new run from the save `resume_from` names, checked before a trainer is requested. `async with recovery.save_on_error(training_client, on_saved=...)` around the loop's call saves the run's completed steps when the loop raises, then raises the loop's error |
 
 ## The default data
 

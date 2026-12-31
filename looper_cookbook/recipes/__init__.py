@@ -4,8 +4,6 @@ import argparse
 import logging
 from collections.abc import Mapping
 
-from looper_sdk import Checkpoint
-
 
 class RecipeHelp(argparse.ArgumentDefaultsHelpFormatter):
     """Show concrete defaults. The option's help explains values chosen at runtime."""
@@ -23,23 +21,6 @@ def tied_groups(metrics: Mapping[str, float]) -> str:
         return ""
     tied = groups - int(metrics["groups_trained"])
     return f", tied groups {tied}/{groups} ({tied / groups:.0%})"
-
-
-def show_resume(saved: Checkpoint, *, steps: int, notebook: bool) -> None:
-    """Prints how to continue from ``saved``, a save made when training stopped
-    before its final step ``steps``: a notebook's settings, or a script's flags."""
-    if saved.version.step >= steps:
-        print("All training steps completed. Use this checkpoint without repeating training.")
-        if notebook:
-            print(f"To try it, set CHECKPOINT_TO_TRY = {saved.name!r} in the sampling cell.")
-    elif notebook:
-        print(
-            "After fixing the error, paste this line into Settings and rerun from there, "
-            "keeping the other settings:\n"
-            f"RESUME_FROM = {saved.name!r}"
-        )
-    else:
-        print(f"After fixing the error, rerun with --resume-from {saved.name} --steps {steps}.")
 
 
 _PROGRESS_HANDLER = "looper_cookbook.show_progress"

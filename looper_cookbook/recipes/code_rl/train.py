@@ -41,10 +41,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import os
 import sys
 from collections.abc import Sequence
-from functools import partial
 from uuid import uuid4
 
 from transformers import AutoTokenizer
@@ -55,9 +55,8 @@ from looper_cookbook.environments.coding import TOOLS
 from looper_cookbook.episode_sessions.agent_session import AgentSession
 from looper_cookbook.message_formatters.base import MessageFormatter
 from looper_cookbook.message_formatters.models import message_formatter
-from looper_cookbook.recipes import RecipeHelp, show_progress, show_resume, tied_groups
+from looper_cookbook.recipes import RecipeHelp, show_progress, tied_groups
 from looper_cookbook.recipes.code_rl import tasks
-from looper_cookbook.recipes.recovery import Recovery
 from looper_cookbook.sandboxes.base import Sandbox
 from looper_cookbook.sandboxes.docker import DockerSandbox
 from looper_cookbook.sandboxes.local import LocalSandbox
@@ -68,12 +67,14 @@ from looper_sdk import (
     Lora,
     SamplingParams,
     ServiceClient,
+    StateCheckpoint,
     TrainingConfig,
 )
 
 # The run's rate when --learning-rate names none, for a rank-32 LoRA or full
 # weights. Neither is tuned for this recipe yet.
 LEARNING_RATES = {"full": 1e-6, "lora": 4e-5}
+
 
 # The metrics a report's line shows, of those the report holds. A step's own are of the
 # attempts it trained on, and the ``eval/`` ones are of the held-out problems.
@@ -106,16 +107,48 @@ def fitting(
 def show(report: train_rl.StepReport) -> None:
     """Prints a report as one line: its step, then each of ``SHOWN_METRICS``
     it holds. The first line, of the step the run starts at, is the held-out
-    problems before any training."""
+    problems before any training. A step that saved the run's state adds a
+    line naming the save, which ``--resume-from`` takes."""
     shown = [
         f"{name} {report.metrics[name]:.3f}" for name in SHOWN_METRICS if name in report.metrics
     ]
     if report.result is not None:
         shown.append(f"lr {report.result.lr:.3g}")
     print(f"step {report.step}: {', '.join(shown)}{tied_groups(report.metrics)}")
+    if report.checkpoint is not None:
+        print(
+            f"Saved step {report.step}. Once the checkpoint is ready, resume with "
+            f"--resume-from {report.checkpoint.name} and set --steps above {report.step}."
+        )
 
 
-async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[train_rl.StepReport]:
+async def resumed(
+    service: ServiceClient, training: TrainingConfig, name: str | None, *, steps: int
+) -> TrainingConfig:
+    """``training``, starting from the saved state ``name`` when there is one.
+
+    Checked before the run asks for GPUs: a weights checkpoint cannot resume
+    training, and a final step at or below the save's own trains nothing.
+    """
+    if name is None:
+        return training
+    saved = await service.get_checkpoint_by_name(name)
+    if not isinstance(saved, StateCheckpoint):
+        raise ValueError(
+            f"{name!r} is a weights checkpoint. "
+            "Training resumes only from a state checkpoint (saved with save_state)."
+        )
+    step = saved.version.step
+    if steps <= step:
+        raise ValueError(
+            f"Training is already at step {step}, so a final step of {steps} trains nothing. "
+            f"Set the final step to {step + 1} or higher."
+        )
+    print(f"Resuming from step {step}. Training to step {steps}.")
+    return dataclasses.replace(training, model=None, init_checkpoint_id=saved.id)
+
+
+async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
     """Runs the recipe, and returns the loop's reports."""
     tokenizer = AutoTokenizer.from_pretrained(args.tokenizer or args.model)
     formatter = message_formatter(args.model, tokenizer, enable_thinking=args.thinking)
@@ -170,8 +203,7 @@ async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[trai
     )
     config = ServiceClient.Config(base_url=args.url, project=args.project, display_name="code-rl")
     async with await config.build() as service:
-        recovery = Recovery(service=service, resume_from=args.resume_from)
-        training = await recovery.prepare(training, steps=args.steps)
+        training = await resumed(service, training, args.resume_from, steps=args.steps)
         print("starting the run and its sampler; each can take minutes")
         training_client = await service.create_training_client(
             training, expected_steps=args.steps, timeout_s=20 * 60
@@ -188,18 +220,16 @@ async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[trai
             eval_every=args.eval_every,
             save_every=args.save_every,
         )
-        hint = partial(show_resume, steps=args.steps, notebook=notebook)
-        async with recovery.save_on_error(training_client, on_saved=hint):
-            reports = await train_rl.train(
-                training_client,
-                sampling_client,
-                dataset,
-                loop_config,
-                formatter=formatter,
-                steps=args.steps,
-                eval_tasks=held_out,
-                on_step=show,
-            )
+        reports = await train_rl.train(
+            training_client,
+            sampling_client,
+            dataset,
+            loop_config,
+            formatter=formatter,
+            steps=args.steps,
+            eval_tasks=held_out,
+            on_step=show,
+        )
 
         name = args.checkpoint or f"code-rl-{uuid4().hex[:8]}"
         saved = await (await training_client.save_state(name)).result(timeout_s=300)
@@ -235,7 +265,9 @@ def arguments() -> argparse.ArgumentParser:
         type=int,
         help="steps between evaluations (by default, only before and after training)",
     )
-    parser.add_argument("--save-every", type=int, help="steps between saves of the run's state")
+    parser.add_argument(
+        "--save-every", type=int, default=25, help="steps between saves of the run's state"
+    )
     parser.add_argument("--max-tests", type=int, default=32, help="tests a problem keeps")
     parser.add_argument("--public-tests", type=int, default=2, help="tests check_solution runs")
     parser.add_argument("--timeout-s", type=float, default=6.0, help="a solution's time on a test")

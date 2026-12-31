@@ -95,12 +95,7 @@ For the same four-step trial from a terminal, replace the example URL with your 
 python -m looper_cookbook.recipes.health_rl.train --training-judge-url https://your-provider.example/v1 --prompts 64 --steps 4 --batch-size 8 --concurrency 64 --eval-conversations 0
 ```
 
-If the training loop fails after a completed step, the recipe tries to save progress
-before closing the session. Keep the runtime connected. If no new step
-completed, fix the judge issue and retry with the same settings. For longer
-runs, periodic saves (every 100 steps by default) also protect against
-disconnects. If a save cannot be confirmed, check **Checkpoints** for the
-latest ready save in the same project.
+Use periodic saves for longer runs. Wait until a checkpoint is ready before resuming.
 
 For example, after step 2, repeat the command with `--resume-from` and
 its name. Keep `--steps 4` to finish the two remaining steps. If no checkpoint
@@ -116,7 +111,7 @@ is ready, check whether a save is still uploading before starting over.
 | `--training-judge-url`, `--training-judge-model`, `--training-judge-key-env` | required, `openai/gpt-oss-120b`, `TRAINING_JUDGE_API_KEY` | The training judge's API, model, and key variable. |
 | `--benchmark-judge-url`, `--benchmark-judge-model`, `--benchmark-judge-key-env` | OpenAI's GPT-4.1, `BENCHMARK_JUDGE_API_KEY` | The HealthBench grader's API, model, and key variable. |
 | `--eval-conversations` | 500 | How many HealthBench conversations each check grades. 5000 is all of them, and 0 skips the checks. Goaly's runs checked a sample of 500 every 100 steps, then scored their best step on all 5,000. |
-| `--eval-every`, `--save-every` | only before and after, 100 | How many steps between HealthBench checks, and between saves. |
+| `--eval-every`, `--save-every` | only before and after, 25 | How many steps between HealthBench checks, and between saves. |
 | `--resume-from` | none | A save the recipe printed. The run continues from its step, with its weights and optimizer state, so a run that stopped, as when its judge failed, doesn't start over. Pass the same settings as the run that saved it. |
 | `--steps`, `--batch-size`, `--group-size` | 500, 32, 8 | Final optimizer step, questions per step, and attempts per question. To train 15 more steps from step 63, set `--steps 78`. A target of 63 or less stops before GPU allocation. |
 | `--max-policy-lag` | 2 | How many steps sampling and grading may run ahead of training ([how to choose it](../../../docs/reinforcement-learning.md#sampling-while-a-step-trains)). |

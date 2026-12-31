@@ -94,11 +94,7 @@ Rules:
   sampler, which the caller creates from the run's training client. It
   returns what the run reported. Creating the run and its sampler,
   preparing the data and saving are its caller's, as `recipes/sft_basic.py`
-  and `recipes/rl_basic.py` show. So is a save when the loop fails: a recipe
-  wraps its call of the loop in `Recovery.save_on_error`, of `recipes/recovery.py`,
-  as the six recipe notebooks do, and the loop's error still raises. Resume
-  from a ready state checkpoint with the same data and settings. A rollback
-  remains the caller's to handle.
+  and `recipes/rl_basic.py` show. A rollback remains the caller’s to handle.
 - A loop is a module here, short enough to read and meant to be copied
   and changed.
 - A conversation its model's format cannot hold is refused, never trained

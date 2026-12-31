@@ -34,7 +34,7 @@ the cookbook's RL loop. The recipe's page is ``README.md``.
    and graded while the trainer trains: with none ahead, the trainer
    would wait for every step's grading.
    The run's state is saved every ``--save-every`` steps, and each save is
-   printed. If the judge fails, the recipe tries to save completed updates.
+   printed.
    ``--resume-from`` starts a new run at the saved step with the saved state.
 6. **The checkpoint.** The recipe saves one and waits until it is uploaded.
 
@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import os
 from collections.abc import Mapping, Sequence
 from functools import partial
@@ -67,9 +68,8 @@ from looper_cookbook.datasets.tasks import TaskDataset
 from looper_cookbook.episode_sessions.agent_session import AgentSession
 from looper_cookbook.message_formatters.base import MessageFormatter
 from looper_cookbook.message_formatters.models import message_formatter
-from looper_cookbook.recipes import RecipeHelp, show_progress, show_resume, tied_groups
+from looper_cookbook.recipes import RecipeHelp, show_progress, tied_groups
 from looper_cookbook.recipes.health_rl import healthbench, tasks
-from looper_cookbook.recipes.recovery import Recovery
 from looper_cookbook.verifiers.llm_judge.base import JUDGE_REQUEST_METRICS, JudgeClient
 from looper_sdk import (
     DEFAULT_BASE_URL,
@@ -81,12 +81,14 @@ from looper_sdk import (
     SamplingParams,
     ServiceClient,
     SpendRefused,
+    StateCheckpoint,
     TrainingConfig,
     Unauthenticated,
 )
 
 # The run's rate when --learning-rate names none. Full weights: Goaly's runs'.
 LEARNING_RATES = {"full": 1e-6, "lora": 4e-5}
+
 
 # The metrics a report's line shows, of those the report holds. A step's own are of
 # the attempts it trained on, and the ``eval/`` ones are of the HealthBench checks.
@@ -222,6 +224,32 @@ def prepare_data(
     return formatter, dataset, held_out
 
 
+async def resumed(
+    service: ServiceClient, training: TrainingConfig, name: str | None, *, steps: int
+) -> TrainingConfig:
+    """``training``, starting from the saved state ``name`` when there is one.
+
+    Checked before the run asks for GPUs: a weights checkpoint cannot resume
+    training, and a final step at or below the save's own trains nothing.
+    """
+    if name is None:
+        return training
+    saved = await service.get_checkpoint_by_name(name)
+    if not isinstance(saved, StateCheckpoint):
+        raise ValueError(
+            f"{name!r} is a weights checkpoint. "
+            "Training resumes only from a state checkpoint (saved with save_state)."
+        )
+    step = saved.version.step
+    if steps <= step:
+        raise ValueError(
+            f"Training is already at step {step}, so a final step of {steps} trains nothing. "
+            f"Set the final step to {step + 1} or higher."
+        )
+    print(f"Resuming from step {step}. Training to step {steps}.")
+    return dataclasses.replace(training, model=None, init_checkpoint_id=saved.id)
+
+
 async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[train_rl.StepReport]:
     """Return the loop's reports. In a notebook, show the resume settings."""
     if args.steps < 1:
@@ -277,8 +305,7 @@ async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[trai
         error.add_note(f"Check that LOOPER_API_KEY is a valid API key for {args.url}.")
         raise
     async with service:
-        recovery = Recovery(service=service, resume_from=args.resume_from)
-        training = await recovery.prepare(training, steps=args.steps)
+        training = await resumed(service, training, args.resume_from, steps=args.steps)
         if args.resume_from:
             source = "--learning-rate" if args.learning_rate is not None else "the recipe default"
             print(f"Learning rate from {source}. Use the same rate as your original run.")
@@ -333,18 +360,16 @@ async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[trai
             save_every=args.save_every,
             max_policy_lag=args.max_policy_lag,
         )
-        hint = partial(show_resume, steps=args.steps, notebook=notebook)
-        async with recovery.save_on_error(training_client, on_saved=hint):
-            reports = await train_rl_async.train(
-                training_client,
-                sampling_client,
-                dataset,
-                loop_config,
-                formatter=formatter,
-                steps=args.steps,
-                eval_tasks=held_out,
-                on_step=partial(show, notebook_target=args.steps if notebook else None),
-            )
+        reports = await train_rl_async.train(
+            training_client,
+            sampling_client,
+            dataset,
+            loop_config,
+            formatter=formatter,
+            steps=args.steps,
+            eval_tasks=held_out,
+            on_step=partial(show, notebook_target=args.steps if notebook else None),
+        )
 
         name = args.checkpoint or f"health-rl-{uuid4().hex[:8]}"
         if not any(report.metrics.get("groups_trained", 0) > 0 for report in reports):
@@ -491,7 +516,7 @@ def arguments() -> argparse.ArgumentParser:
         "--eval-every", type=int, help="steps between HealthBench checks; only before and after"
     )
     parser.add_argument(
-        "--save-every", type=int, default=100, help="steps between saves of the run's state"
+        "--save-every", type=int, default=25, help="steps between saves of the run's state"
     )
     parser.add_argument(
         "--resume-from",

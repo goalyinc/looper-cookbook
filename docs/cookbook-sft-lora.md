@@ -236,7 +236,7 @@ There's no automatic score for this, because SFT answers usually can't be marked
 Your program has to keep running for the whole training run. The training happens on Looper, but your program sends it each step, and it keeps the session open.
 
 - **If your program stops,** for example because your laptop goes to sleep or a notebook's kernel restarts, Looper stops hearing from it. After 60 seconds, the session expires, and its training run is shut down. See [When a session expires](https://looper.goaly.ai/wiki/session.html#when-a-session-expires).
-- **A run can't be resumed from a checkpoint yet.** If the run is shut down partway, you start again from the beginning. Checkpoints you saved are kept, and you can still sample them.
+- **A run that is shut down doesn't restart itself.** Checkpoints you saved are kept, and you can still sample them. A new run can continue from a state checkpoint: see [Resume training](https://looper.goaly.ai/wiki/checkpoint.html#resume-training). Steps after the last save are lost.
 
 So for a long run, run your script on a machine that stays on, such as a server or a cloud VM, rather than a laptop.
 

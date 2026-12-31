@@ -4,6 +4,9 @@ episode, the line a report prints as, and its flags
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock, Mock
+from uuid import uuid4
+
 import pytest
 
 from looper_cookbook import train_rl
@@ -11,6 +14,7 @@ from looper_cookbook.environments.coding import TOOLS, CodeTest
 from looper_cookbook.message_formatters.qwen3_5 import Qwen3_5MessageFormatter
 from looper_cookbook.message_formatters.unit_tests import tokenizers
 from looper_cookbook.recipes.code_rl import tasks, train
+from looper_sdk import Full, StateCheckpoint, TrainingConfig, Version
 
 FORMATTER = Qwen3_5MessageFormatter(tokenizers.qwen(), enable_thinking=False)
 TESTS = (CodeTest(input="1", output="1"),)
@@ -39,9 +43,43 @@ def test_a_report_prints_as_its_step_and_the_shown_metrics_it_holds(
     )
 
 
+def test_a_step_that_saved_prints_the_name_resume_from_takes(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    saved = Mock(spec=StateCheckpoint)
+    saved.name = "run-1-step-25"
+    train.show(
+        train_rl.StepReport(
+            step=25, result=None, version=None, metrics={"reward": 0.5}, checkpoint=saved
+        )
+    )
+    assert capsys.readouterr().out == (
+        "step 25: reward 0.500\n"
+        "Saved step 25. Once the checkpoint is ready, resume with "
+        "--resume-from run-1-step-25 and set --steps above 25.\n"
+    )
+
+
+async def test_resume_starts_at_a_state_save_and_refuses_a_target_it_already_reached() -> None:
+    save = Mock(spec=StateCheckpoint, id=str(uuid4()))
+    save.version = Version(run_id="run-1", epoch=0, step=2)
+    service = AsyncMock()
+    service.get_checkpoint_by_name.return_value = save
+    config = TrainingConfig(model="fake/model", kind=Full(), max_seq_len=16, tokens_per_step=64)
+    assert await train.resumed(service, config, None, steps=4) is config
+    started = await train.resumed(service, config, "saved", steps=4)
+    assert started.model is None and started.init_checkpoint_id == save.id
+    with pytest.raises(ValueError, match="trains nothing"):
+        await train.resumed(service, config, "saved", steps=2)
+    service.get_checkpoint_by_name.return_value = Mock()
+    with pytest.raises(ValueError, match="weights checkpoint"):
+        await train.resumed(service, config, "weights", steps=4)
+
+
 def test_the_defaults_are_two_turns_in_docker_on_what_a_9b_sampler_holds() -> None:
     args = train.arguments().parse_args([])
     assert (args.sandbox, args.image) == ("docker", "python:3.12-slim")
     assert (args.max_turns, args.max_turn_tokens, args.max_episode_tokens) == (2, 2048, 8192)
     assert (args.batch_size, args.group_size, args.public_tests, args.max_tests) == (16, 8, 2, 32)
     assert args.problems is None and args.eval_problems == 64
+    assert (args.steps, args.save_every) == (100, 25)

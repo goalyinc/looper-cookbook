@@ -8,7 +8,8 @@ from __future__ import annotations
 import dataclasses
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
+from uuid import uuid4
 
 import pytest
 
@@ -21,6 +22,7 @@ from looper_sdk import (
     CheckpointState,
     CreationTimeout,
     FinishReason,
+    Full,
     Lora,
     ModelSpec,
     SamplerConfig,
@@ -28,6 +30,7 @@ from looper_sdk import (
     SampleSequence,
     ServiceClient,
     StateCheckpoint,
+    TrainingConfig,
     Version,
 )
 
@@ -173,7 +176,7 @@ def test_the_defaults_are_a_qwen_9b_lora_on_gpt_oss_for_500_steps() -> None:
     assert args.concurrency == 256
     assert args.startup_timeout_minutes == 60
     assert (args.penalty_buffer, args.penalty_factor) == (4096, 0.5)
-    assert (args.eval_conversations, args.eval_every, args.save_every) == (500, None, 100)
+    assert (args.eval_conversations, args.eval_every, args.save_every) == (500, None, 25)
     assert args.data is None
     assert args.resume_from is None
 
@@ -372,3 +375,19 @@ async def test_sample_refuses_a_question_that_leaves_no_room_before_it_starts_a_
     with pytest.raises(ValueError, match="Shorten the question"):
         await train.sample("https://looper.invalid", "dev", "Qwen/Qwen3.5-9B", "saved", "a" * 15000)
     assert session.created is None
+
+
+async def test_resume_starts_at_a_state_save_and_refuses_a_target_it_already_reached() -> None:
+    save = Mock(spec=StateCheckpoint, id=str(uuid4()))
+    save.version = Version(run_id="run-1", epoch=0, step=2)
+    service = AsyncMock()
+    service.get_checkpoint_by_name.return_value = save
+    config = TrainingConfig(model="fake/model", kind=Full(), max_seq_len=16, tokens_per_step=64)
+    assert await train.resumed(service, config, None, steps=4) is config
+    started = await train.resumed(service, config, "saved", steps=4)
+    assert started.model is None and started.init_checkpoint_id == save.id
+    with pytest.raises(ValueError, match="trains nothing"):
+        await train.resumed(service, config, "saved", steps=2)
+    service.get_checkpoint_by_name.return_value = Mock()
+    with pytest.raises(ValueError, match="weights checkpoint"):
+        await train.resumed(service, config, "weights", steps=4)
