@@ -8,6 +8,13 @@ becomes a verdict (``read``) and how the verdicts become the score
 money. Each verification adds the four ``JUDGE_REQUEST_METRICS`` counts to
 the score, including zeros, across all its questions.
 
+**One pool per judge.** On the running event loop, clients with equal
+``JudgeClient.Config`` values share an HTTP client and a request limit across
+episodes. An injected transport shares only with the same transport object.
+The first question opens the pool. The loop's ``shutdown_asyncgens()`` closes
+it and drops its entry, including when ``asyncio.run()`` exits. A notebook
+can reuse the pool across cells. Each retry takes a fresh slot after backoff.
+
 **A question is asked again** after a failure that may pass, such as a
 timeout, HTTP 429 or a 5xx, and after a reply ``read`` can't use, up to
 ``max_attempts`` requests, waiting longer before each. The wait is the
@@ -34,7 +41,7 @@ import math
 import os
 import re
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from typing import Any, Literal, TypeVar
 
 import httpx
@@ -43,8 +50,15 @@ from looper_cookbook.environments.base import Environment
 from looper_cookbook.message_formatters.base import Message
 from looper_cookbook.verifiers.base import Score, Verifier
 
-__all__ = ["JUDGE_REQUEST_METRICS", "JudgeClient", "JudgeError", "LLMJudge"]
+__all__ = [
+    "DEFAULT_JUDGE_CONCURRENCY",
+    "JUDGE_REQUEST_METRICS",
+    "JudgeClient",
+    "JudgeError",
+    "LLMJudge",
+]
 
+DEFAULT_JUDGE_CONCURRENCY = 64
 JUDGE_REQUEST_METRICS: tuple[str, str, str, str] = (
     "judge/requests",
     "judge/retries",
@@ -103,8 +117,10 @@ class JudgeClient:
             max_attempts: Requests per question, counting failures that may
                 pass and replies the verifier can't read, before
                 ``JudgeError`` is raised.
-            max_concurrent_requests: How many of one reply's questions are
-                open at once. Episodes graded at the same time multiply it.
+            max_concurrent_requests: Questions one verification can work on
+                at once, including those waiting to retry.
+            max_in_flight_per_judge: Positive limit on simultaneous HTTP
+                requests across all episodes using this config on one loop.
         """
 
         model: str
@@ -116,6 +132,7 @@ class JudgeClient:
         timeout_s: float = 120.0
         max_attempts: int = 8
         max_concurrent_requests: int = 8
+        max_in_flight_per_judge: int = DEFAULT_JUDGE_CONCURRENCY
 
         def __post_init__(self) -> None:
             if not self.model.strip():
@@ -141,6 +158,8 @@ class JudgeClient:
                 raise ValueError("max_attempts must be at least 1")
             if self.max_concurrent_requests < 1:
                 raise ValueError("max_concurrent_requests must be at least 1")
+            if type(self.max_in_flight_per_judge) is not int or self.max_in_flight_per_judge < 1:
+                raise ValueError("max_in_flight_per_judge must be a positive integer")
 
     def __init__(
         self, config: JudgeClient.Config, *, transport: httpx.AsyncBaseTransport | None = None
@@ -189,18 +208,20 @@ class JudgeClient:
             JudgeError: No attempt gave a reply ``read`` could use, or the
                 API refused the request.
         """
+        client, slots = await _pool(self._config, self._transport)
         last: JudgeError | None = None
         requests = 0
         for attempt in range(self._config.max_attempts):
             if attempt:
                 await asyncio.sleep(_backoff(attempt, last))
-            requests += 1
-            if counts is not None:
-                counts[_REQUESTS] += 1
-                if attempt:
-                    counts[_RETRIES] += 1
             try:
-                reply = await self._send(messages, counts)
+                async with slots:
+                    requests += 1
+                    if counts is not None:
+                        counts[_REQUESTS] += 1
+                        if attempt:
+                            counts[_RETRIES] += 1
+                    reply = await self._send(client, messages, counts)
             except JudgeError as error:
                 last = error
                 if not error.retryable:
@@ -219,7 +240,10 @@ class JudgeClient:
         raise last
 
     async def _send(
-        self, messages: Sequence[Mapping[str, str]], counts: Counter[str] | None
+        self,
+        client: httpx.AsyncClient,
+        messages: Sequence[Mapping[str, str]],
+        counts: Counter[str] | None,
     ) -> str:
         config = self._config
         body: dict[str, object] = {"model": config.model, "messages": list(messages)}
@@ -230,10 +254,7 @@ class JudgeClient:
         headers = {"Authorization": f"Bearer {self._key}"} if self._key else {}
         url = config.base_url.rstrip("/") + "/chat/completions"
         try:
-            async with httpx.AsyncClient(
-                transport=self._transport, timeout=config.timeout_s
-            ) as client:
-                response = await client.post(url, json=body, headers=headers)
+            response = await client.post(url, json=body, headers=headers)
         except httpx.HTTPError as exc:
             raise JudgeError(
                 f"the judge request failed: {type(exc).__name__}: {exc}", retryable=True
@@ -277,6 +298,39 @@ class JudgeClient:
         if not isinstance(content, str):
             raise JudgeError("the judge's reply has no message content", retryable=True)
         return content.rpartition("</think>")[2].strip() if "</think>" in content else content
+
+
+_PoolKey = tuple[asyncio.AbstractEventLoop, JudgeClient.Config, int]
+_Pool = tuple[httpx.AsyncClient, asyncio.Semaphore]
+_pools: dict[_PoolKey, tuple[_Pool, AsyncIterator[None]]] = {}
+
+
+async def _pool(config: JudgeClient.Config, transport: httpx.AsyncBaseTransport | None) -> _Pool:
+    key = (asyncio.get_running_loop(), config, id(transport))
+    if key in _pools:
+        pool, _ = _pools[key]
+        return pool
+
+    limit = config.max_in_flight_per_judge
+    client = httpx.AsyncClient(
+        transport=transport,
+        timeout=config.timeout_s,
+        limits=httpx.Limits(max_connections=limit, max_keepalive_connections=limit),
+    )
+    pool = (client, asyncio.Semaphore(limit))
+
+    async def close_on_shutdown() -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            del _pools[key]
+            await client.aclose()
+
+    # The loop tracks started generators by weak reference until shutdown_asyncgens().
+    cleanup = close_on_shutdown()
+    await anext(cleanup)
+    _pools[key] = pool, cleanup
+    return pool
 
 
 class LLMJudge(Verifier, abc.ABC):

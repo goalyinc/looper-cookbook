@@ -217,7 +217,7 @@ reward = health_train_reward(
 )
 ```
 
-`reward` is a verifier's `Config`, so you put it in a task's `verifier`, the same as any other verifier. For each answer, it asks the judge two questions at the same time.
+`reward` is a verifier's `Config`, so you put it in a task's `verifier`, the same as any other verifier. For each answer, it starts two checks that can run together when the judge has room.
 
 - **Does the model talk to itself?** Self-talk is when the model leaves its own planning notes, corrections or comments about the answer in the answer. An answer with self-talk scores 0, and its `self_talk` metric is 1. Without this check, a model trained on rubrics learns to fill its answers with planning phrases, and the judge still gives many of those answers full marks.
 - **Which criteria does it meet?** The judge grades every criterion in one request, using RubricHub's grading prompt. The reward is the points the answer earns divided by the total of the positive points, and it never goes below 0. The `criteria_met` metric is the share of criteria the answer meets.
@@ -225,6 +225,8 @@ reward = health_train_reward(
 A few more things are worth knowing before you use it.
 
 - **The judge's API bills you.** Each answer takes two requests, so a step of 256 answers sends 512. A hosted API's rate limit can slow a step down, and the verifier waits and tries again when the API asks it to.
+- **Limit simultaneous requests** with `max_in_flight_per_judge` in `JudgeClient.Config`. The default is 64 across all episodes with equal judge settings on one event loop. Self-talk checks and rubric calls share this limit and the same HTTP pool. A request waiting to retry frees its slot. For a provider that returns HTTP 429, try 4 and check your request and token quotas.
+- **Limit questions per answer** with `max_concurrent_requests` (8 by default). This controls how many questions one verifier works on at once, including questions waiting to retry. For example, HealthBench asks about up to 4 criteria per answer at a time.
 - **Any chat-completions API that serves the judge works.** Set `base_url`, `model` and `api_key_env`, and use `None` for `api_key_env` if your server has no key. We recommend gpt-oss-120B, because RubricHub's authors trained with it, so your rewards compare with theirs.
 - **A judge that can't answer stops the run.** If the judge's API fails, or its reply has no verdict, the verifier asks again, up to `max_attempts` times. After that it raises `JudgeError`, which ends the training run, so a judge outage shows up at once. It never makes up a score the judge didn't give. When the question that failed was asked more than once, the error carries a note with how many requests it made.
 - **The judge sees only the answer,** never the model's reasoning.

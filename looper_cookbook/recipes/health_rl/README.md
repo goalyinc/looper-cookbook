@@ -35,7 +35,7 @@ Each attempt is an `AgentSession` of one turn:
 
 1. **The question.** The model gets the prompt, and thinks before it answers. Only the answer, after its reasoning, is graded.
 2. **The self-talk check.** A judge reads the answer and decides whether the model talks to itself in it. If it does, the reward is 0. Without this check, answers late in training start repeating planning phrases and mixing languages, and the rubric grader still gives many of them full marks.
-3. **The rubric.** A judge grades the answer against every criterion of its rubric in one request, with RubricHub's grading prompt. The reward is the points of the criteria the answer meets, over the sum of the positive points, and never below 0. The rubric is graded at the same time as the self-talk check, so grading takes as long as the slower of the two judge calls, not both in turn. When the check fails, the rubric's call is cancelled.
+3. **The rubric.** A judge grades the answer against every criterion of its rubric in one request, with RubricHub's grading prompt. The reward is the points of the criteria the answer meets, over the sum of the positive points, and never below 0. The rubric and self-talk check can run together when the judge has two slots free. When the check fails, the rubric's call is cancelled.
 4. **Groups that tie are dropped.** If all of a question's attempts get the same reward from the judge, the group is dropped, and another question takes its place. With nothing to compare, the group would teach the model nothing. This is DAPO's dynamic sampling. A step drops at most as many groups as it trains.
 5. **The length penalty.** An answer longer than 8,192 tokens, its reasoning included, loses up to 0.5 of its reward for training, falling in a straight line to -0.5 at the 12,288-token limit. This is DAPO's overlong penalty. The reward the recipe prints is the judge's, without it.
 
@@ -83,6 +83,16 @@ in total. The full recipe uses 32 questions per step, about 512 requests
 **per step**. Allow extra quota for retries and replacement groups. Up to
 three steps can be graded at once.
 
+The training judge handles up to **64 simultaneous requests** across all
+steps, counting self-talk checks and rubric calls together. HealthBench has
+its own limit of 64, with up to four criteria per answer at once. A request
+waiting to retry leaves room for another.
+
+If the training judge returns HTTP 429, try `--training-judge-concurrency 4`
+or set `TRAINING_JUDGE_CONCURRENCY = 4` in the notebook. This can slow
+grading. Your provider's limits on requests and tokens per minute still
+apply. The sampler's `--concurrency` controls how many answers it writes.
+
 To run it with its defaults, a LoRA of Qwen3.5-9B for 500 steps:
 
 ```bash
@@ -109,6 +119,7 @@ is ready, check whether a save is still uploading before starting over.
 | `--data` | RubricHub's medical prompts | A JSONL file or Hugging Face dataset of your own prompts and rubrics ([The data](#the-data)). |
 | `--prompts` | all | Train on only the first this many prompts. |
 | `--training-judge-url`, `--training-judge-model`, `--training-judge-key-env` | required, `openai/gpt-oss-120b`, `TRAINING_JUDGE_API_KEY` | The training judge's API, model, and key variable. |
+| `--training-judge-concurrency` | 64 | Maximum training judge requests open at once across all episodes. Use a positive integer. |
 | `--benchmark-judge-url`, `--benchmark-judge-model`, `--benchmark-judge-key-env` | OpenAI's GPT-4.1, `BENCHMARK_JUDGE_API_KEY` | The HealthBench grader's API, model, and key variable. |
 | `--eval-conversations` | 500 | How many HealthBench conversations each check grades. 5000 is all of them, and 0 skips the checks. Goaly's runs checked a sample of 500 every 100 steps, then scored their best step on all 5,000. |
 | `--eval-every`, `--save-every` | only before and after, 25 | How many steps between HealthBench checks, and between saves. |

@@ -91,7 +91,7 @@ async def test_ask_adds_each_send_and_error_status_to_the_callers_counter() -> N
     assert dict(counts) == judge_counts(3, 2, http_429=1, http_5xx=1)
 
 
-async def test_a_retry_cancelled_during_backoff_is_not_a_request(
+async def test_backoff_leaves_the_slot_free_and_a_cancelled_retry_uncounted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sleeping = asyncio.Event()
@@ -103,14 +103,81 @@ async def test_a_retry_cancelled_during_backoff_is_not_a_request(
     monkeypatch.setattr(llm_judge, "_backoff", backoff)
     api = JudgeAPI(httpx.Response(429), "yes")
     counts: Counter[str] = Counter()
-    task = asyncio.create_task(api.client().ask(QUESTION, yes_or_no, counts=counts))
+    client = api.client(max_in_flight_per_judge=1)
+    task = asyncio.create_task(client.ask(QUESTION, yes_or_no, counts=counts))
     await asyncio.wait_for(sleeping.wait(), timeout=5)
-    task.cancel()
+    try:
+        assert await asyncio.wait_for(client.ask(QUESTION, yes_or_no), timeout=5)
+    finally:
+        task.cancel()
     with pytest.raises(asyncio.CancelledError) as raised:
         await task
     assert not hasattr(raised.value, "__notes__")
-    assert len(api.requests) == 1
+    assert len(api.requests) == 2
     assert counts == Counter(judge_counts(1, http_429=1))
+
+
+async def test_cancellation_in_the_queue_does_not_start_a_request() -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        started.set()
+        await release.wait()
+        return httpx.Response(200, json={"choices": [{"message": {"content": "yes"}}]})
+
+    config = JudgeClient.Config(model="judge", api_key_env=None, max_in_flight_per_judge=1)
+    transport = httpx.MockTransport(answer)
+    client = JudgeClient(config, transport=transport)
+    first = asyncio.create_task(client.ask(QUESTION, yes_or_no))
+    await asyncio.wait_for(started.wait(), timeout=5)
+    counts: Counter[str] = Counter()
+    other = JudgeClient(config, transport=transport)
+    queued = asyncio.create_task(other.ask(QUESTION, yes_or_no, counts=counts))
+    await asyncio.sleep(0)
+    queued.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await queued
+    release.set()
+    assert await first
+    assert not counts
+    assert await asyncio.wait_for(other.ask(QUESTION, yes_or_no), timeout=5)
+
+
+def test_each_event_loop_reuses_then_closes_its_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    clients: list[httpx.AsyncClient] = []
+    make_client = httpx.AsyncClient
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "yes"}}]})
+
+    def record_client(**kwargs) -> httpx.AsyncClient:
+        kwargs["transport"] = httpx.MockTransport(answer)
+        client = make_client(**kwargs)
+        clients.append(client)
+        return client
+
+    monkeypatch.setattr(httpx, "AsyncClient", record_client)
+    judge = JudgeClient(
+        JudgeClient.Config(model="judge", api_key_env=None, max_in_flight_per_judge=1)
+    )
+
+    async def grade() -> None:
+        # Contention binds an asyncio semaphore to the loop.
+        assert all(await asyncio.gather(*(judge.ask(QUESTION, yes_or_no) for _ in range(2))))
+        assert await judge.ask(QUESTION, yes_or_no)
+
+    for count in (1, 2):
+        asyncio.run(grade())
+        assert len(clients) == count
+        assert clients[-1].is_closed
+
+
+@pytest.mark.parametrize("limit", [0, -1, 1.5])
+def test_the_judge_limit_is_a_positive_integer(limit) -> None:
+    with pytest.raises(ValueError, match="max_in_flight_per_judge"):
+        JudgeClient.Config(model="judge", api_key_env=None, max_in_flight_per_judge=limit)
 
 
 async def test_after_its_last_attempt_the_judge_raises() -> None:

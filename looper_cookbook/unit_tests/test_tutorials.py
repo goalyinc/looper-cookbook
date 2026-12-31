@@ -224,6 +224,7 @@ async def test_health_trial_prompts_only_for_needed_keys_and_restores_the_enviro
             path,
             {
                 "TRAINING_JUDGE_URL": "https://judge.invalid:8443/v1",
+                "TRAINING_JUDGE_CONCURRENCY": 3,
                 "EVAL_CONVERSATIONS": conversations,
                 "RESUME_FROM": "saved-run",
                 "BASE_URL": "https://looper.invalid",
@@ -238,6 +239,7 @@ async def test_health_trial_prompts_only_for_needed_keys_and_restores_the_enviro
     assert ("Resuming repeats the paid baseline" in output) == bool(conversations)
     assert "api.looper.goaly.ai" not in output
     assert "trial-secret" not in output
+    assert "Up to 3 training judge requests at once." in output
     assert "Saves at the end." in output
     assert "save every" not in output.lower()
     assert ("HealthBench: off" in output) == (conversations == 0)

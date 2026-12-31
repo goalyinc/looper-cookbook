@@ -16,10 +16,9 @@ noise doesn't become a training signal. The paper's judge is
 **``SelfTalkGate``** asks a judge model whether the reply holds the model
 talking to itself: planning notes, commands to itself, drafting or
 self-correction notes, remarks about which language to answer in, or
-sections repeated as drafts. A reply that does scores 0. The rubric is
-graded at the same time as the check, so a reply waits for the slower of
-the two judge calls rather than both in turn; when the check fails, the
-rubric's call is cancelled and its result, if it came, is dropped.
+sections repeated as drafts. A reply that does scores 0. The rubric and
+the check can run together within the judge's request limit. When the
+check fails, the rubric's call is cancelled and any result is dropped.
 Request counts include both checks on a pass and exclude the dropped
 rubric's requests on rejection. A rubric judge checks
 whether each criterion is met somewhere in the reply, not what surrounds
@@ -356,7 +355,6 @@ class SelfTalkGate(Verifier):
     async def verify(self, messages: Sequence[Message], environment: Environment | None) -> Score:
         response = f"<response>\n{last_reply(messages)}\n</response>"
         counts: Counter[str] = Counter()
-        # Started beside the check, so a reply waits for the slower call, not both in turn.
         then = asyncio.ensure_future(self._then.verify(messages, environment))
         try:
             passed = await self._judge.ask(

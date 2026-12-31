@@ -31,10 +31,10 @@ the cookbook's RL loop. The recipe's page is ``README.md``.
    DAPO's loss, each reward with DAPO's overlong penalty added
    (``--penalty-buffer``, ``--penalty-factor``) after groups whose judge
    rewards all tie are dropped and replaced (DAPO's dynamic sampling), and
-   ``show`` prints each report as a line. Grading an answer takes two judge calls, run at the
-   same time, so the next ``--max-policy-lag`` steps' attempts are sampled
-   and graded while the trainer trains: with none ahead, the trainer
-   would wait for every step's grading.
+   ``show`` prints each report as a line. The next ``--max-policy-lag`` steps'
+   attempts are sampled and graded while the trainer trains. Self-talk
+   checks and rubric calls across these steps share the limit set by
+   ``--training-judge-concurrency``.
    The run's state is saved every ``--save-every`` steps, and each save is
    printed.
    ``--resume-from`` starts a new run at the saved step with the saved state.
@@ -74,6 +74,7 @@ from looper_cookbook.message_formatters.models import message_formatter
 from looper_cookbook.recipes import RecipeHelp, show_progress, tied_groups
 from looper_cookbook.recipes.health_rl import healthbench, tasks
 from looper_cookbook.verifiers.llm_judge.base import (
+    DEFAULT_JUDGE_CONCURRENCY,
     JUDGE_REQUEST_METRICS,
     JudgeClient,
     JudgeError,
@@ -296,16 +297,16 @@ async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[trai
         args.training_judge_key_env,
         benchmark_judge.api_key_env if checking else None,
     )
+    # Allow time for reasoning and queueing, and retry through short provider outages.
     training_judge = JudgeClient.Config(
         model=args.training_judge_model,
         base_url=args.training_judge_url,
         api_key_env=args.training_judge_key_env,
         temperature=1.0,
         max_tokens=args.training_judge_max_tokens,
-        # The judge reasons before its verdict, and a busy server queues requests.
         timeout_s=600.0,
-        # A JudgeError ends the run, so ride out a few minutes of rate limits or outage.
         max_attempts=12,
+        max_in_flight_per_judge=args.training_judge_concurrency,
     )
     kind = Full() if args.full else Lora(rank=args.lora_rank)
     rate = args.learning_rate
@@ -526,6 +527,12 @@ def arguments() -> argparse.ArgumentParser:
         help="training judge key variable (use 'none' for a server without authentication)",
     )
     parser.add_argument(
+        "--training-judge-concurrency",
+        type=int,
+        default=DEFAULT_JUDGE_CONCURRENCY,
+        help="maximum simultaneous training judge requests across all episodes",
+    )
+    parser.add_argument(
         "--benchmark-judge-url",
         default=healthbench.BENCHMARK_JUDGE_URL,
         help="base URL for the HealthBench grader",
@@ -655,6 +662,8 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.startup_timeout_minutes < 1:
         parser.error("--startup-timeout-minutes must be at least 1")
+    if args.training_judge_concurrency < 1:
+        parser.error("--training-judge-concurrency must be at least 1")
     for name in ("training_judge_key_env", "benchmark_judge_key_env"):
         if getattr(args, name) is not None and getattr(args, name).lower() == "none":
             setattr(args, name, None)

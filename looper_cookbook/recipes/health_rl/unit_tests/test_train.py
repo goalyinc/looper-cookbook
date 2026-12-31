@@ -177,6 +177,7 @@ def test_the_defaults_are_a_qwen_9b_lora_on_gpt_oss_for_500_steps() -> None:
     assert (args.max_turn_tokens, args.max_episode_tokens) == (12288, 14336)
     assert args.expected_attempt_tokens == 7500
     assert args.concurrency == 256
+    assert args.training_judge_concurrency == 64
     assert args.startup_timeout_minutes == 60
     assert (args.penalty_buffer, args.penalty_factor) == (4096, 0.5)
     assert (args.eval_conversations, args.eval_every, args.save_every) == (500, None, 25)
@@ -193,20 +194,16 @@ def test_a_judge_without_a_key_is_none() -> None:
     )
 
 
-@pytest.mark.parametrize("minutes", ["0", "-1", "1.5"])
-def test_startup_timeout_requires_positive_whole_minutes(minutes: str) -> None:
+@pytest.mark.parametrize("flag", ["--startup-timeout-minutes", "--training-judge-concurrency"])
+@pytest.mark.parametrize("value", ["0", "-1", "1.5"])
+def test_positive_whole_number_required(flag: str, value: str) -> None:
     with pytest.raises(SystemExit):
-        train.parse(
-            [
-                "--training-judge-url",
-                "https://judge.example/v1",
-                "--startup-timeout-minutes",
-                minutes,
-            ]
-        )
+        train.parse(["--training-judge-url", "https://judge.example/v1", flag, value])
 
 
-async def test_each_client_gets_the_full_startup_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_judge_concurrency_and_startup_timeout_reach_their_clients(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     args = train.parse(
         [
             "--training-judge-url",
@@ -215,6 +212,8 @@ async def test_each_client_gets_the_full_startup_timeout(monkeypatch: pytest.Mon
             "none",
             "--eval-conversations",
             "0",
+            "--training-judge-concurrency",
+            "3",
             "--startup-timeout-minutes",
             "90",
         ]
@@ -223,6 +222,8 @@ async def test_each_client_gets_the_full_startup_timeout(monkeypatch: pytest.Mon
     monkeypatch.setattr(tasks, "load", lambda _: [prompt])
     monkeypatch.setattr(train.AutoTokenizer, "from_pretrained", lambda _: tokenizers.qwen())
     monkeypatch.setattr(train, "check_judge", AsyncMock())
+    prepare = Mock(wraps=train.prepare_data)
+    monkeypatch.setattr(train, "prepare_data", prepare)
     session = AsyncMock()
     monkeypatch.setattr(ServiceClient.Config, "build", AsyncMock(return_value=session))
     create_trainer = session.create_training_client
@@ -230,6 +231,9 @@ async def test_each_client_gets_the_full_startup_timeout(monkeypatch: pytest.Mon
     create_sampler.side_effect = CreationTimeout(key="test", session_id="session", run_id="sampler")
     with pytest.raises(CreationTimeout):
         await train.main(args)
+    _, training, benchmark = prepare.call_args.args
+    assert (training.max_in_flight_per_judge, training.max_concurrent_requests) == (3, 8)
+    assert (benchmark.max_in_flight_per_judge, benchmark.max_concurrent_requests) == (64, 4)
     assert create_trainer.await_args.kwargs["timeout_s"] == 90 * 60
     assert create_sampler.await_args.kwargs["timeout_s"] == 90 * 60
 
@@ -241,6 +245,10 @@ def test_help_shows_the_target_and_model_defaults() -> None:
     assert "(default: None)" not in help_text
     assert "LoRA 4e-05, full training 1e-06" in help_text
     assert "--eval-conversations 0" in help_text
+    assert (
+        "maximum simultaneous training judge requests across all episodes (default: 64)"
+        in help_text
+    )
 
 
 async def test_invalid_looper_key_stops_before_loading_data(

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import dataclasses
+from collections import Counter, defaultdict
+
 import httpx
 import pytest
 
@@ -40,6 +44,41 @@ def no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
 def judged(api: JudgeAPI, rubric=RUBRIC) -> HealthEvalJudge:
     # One criterion at a time, so the replies answer the criteria in order.
     return HealthEvalJudge(rubric, api.client(max_concurrent_requests=1))
+
+
+async def test_episodes_share_one_client_and_request_limit_per_judge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clients: dict[str, set[httpx.AsyncClient]] = defaultdict(set)
+    active: Counter[str] = Counter()
+    peak: Counter[str] = Counter()
+    total_peak = 0
+
+    async def post(
+        client: httpx.AsyncClient, url: str, *, json: dict, headers: dict
+    ) -> httpx.Response:
+        nonlocal total_peak
+        model = json["model"]
+        clients[model].add(client)
+        active[model] += 1
+        peak[model] = max(peak[model], active[model])
+        total_peak = max(total_peak, active.total())
+        await asyncio.sleep(0)
+        active[model] -= 1
+        return httpx.Response(200, json={"choices": [{"message": {"content": MET}}]})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    episodes = []
+    for model in ("first", "second"):
+        for _ in range(4):
+            judge = dataclasses.replace(JUDGE, model=model, max_in_flight_per_judge=2)
+            episodes.append(await HealthEvalJudge.Config(judge=judge, rubric=RUBRIC).build())
+    scores = await asyncio.gather(*(episode.verify(MESSAGES, None) for episode in episodes))
+    assert all(score.metrics["judge/requests"] == 3 for score in scores)
+    assert peak == {"first": 2, "second": 2}
+    assert total_peak == 4
+    assert len(clients["first"]) == len(clients["second"]) == 1
+    assert clients["first"].isdisjoint(clients["second"])
 
 
 @pytest.mark.parametrize(

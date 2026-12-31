@@ -65,6 +65,21 @@ grader = HealthEvalJudge.Config.from_example(
 )
 ```
 
+## How many requests run at once
+
+`JudgeClient.Config` has two limits. Both must be positive.
+
+- `max_in_flight_per_judge` defaults to 64 HTTP requests across all episodes.
+  Equal configs on one event loop share a connection pool and this limit.
+  The training judge's self-talk checks and rubric calls share it, and the
+  HealthBench judge has its own pool. A retry takes a slot after its wait.
+- `max_concurrent_requests` limits how many questions one `LLMJudge.verify`
+  works on at once, including questions waiting to retry. It defaults to 8.
+  HealthBench sets it to 4 criteria per answer.
+
+To reduce bursts that trigger HTTP 429, try `max_in_flight_per_judge=4`.
+Your provider can still limit requests or tokens per minute.
+
 ## Judge request counts
 
 Every `LLMJudge` adds four counts to its score's metrics, and a subclass does
