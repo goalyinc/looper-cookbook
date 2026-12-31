@@ -150,9 +150,9 @@ checkpoint 'health-prod-9b-lora-556468-final-500': ready_to_use, 1141944649 byte
 
 The run took about 15 hours. A step trained for about 100 s and waited about 1 s for its attempts, so the trainer, not the judge, set the pace. Each HealthBench check of 500 conversations took a few minutes.
 
-**The HealthBench checks are billed by their grader's API,** about 11 requests a conversation. In Goaly's runs, with GPT-4.1, a check of 500 conversations cost about $60–90, and all 5,000 about $540. `--eval-conversations 0` turns the checks off.
+**The HealthBench checks are billed by their grader's API,** about 11 requests a conversation. With GPT-4.1, a check of 500 conversations cost about $25 when Goaly measured it, with answers of about 900 tokens on average, and all 5,000 would cost about $250. Longer answers cost more, because every request carries the whole answer. `--eval-conversations 0` turns the checks off.
 
-**For a full HealthBench score,** pass `--eval-conversations 5000`. The checks before and after training then grade all 5,000 conversations, and the one after training is the run's HealthBench score. At about $540 a check, that's about $1,080 for the run. The 500-conversation sample's score is close to the full one, 72.2 against 71.6 for the 9B LoRA below.
+**For a full HealthBench score,** pass `--eval-conversations 5000`. The checks before and after training then grade all 5,000 conversations, and the one after training is the run's HealthBench score. At about $250 a check, that's about $500 for the run. The 500-conversation sample's score is close to the full one, 72.2 against 71.6 for the 9B LoRA below.
 
 **Goaly's runs on RubricHub's rubrics** reached these scores on HealthBench's full 5,000 conversations.
 
