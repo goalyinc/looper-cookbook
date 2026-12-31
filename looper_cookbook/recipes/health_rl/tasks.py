@@ -71,18 +71,10 @@ __all__ = [
     "uses_latin_script",
 ]
 
-# Printed when a run trains on the default data, so its scores are read
-# against the right figures.
 DEFAULT_DATA_NOTICE = """\
 Training on RubricHub's public medical rubrics (sojuL/RubricHub_v1).
-For comparison, Goaly's runs of Qwen3.5-4B, every parameter trained, scored on
-all 5,000 HealthBench conversations:
-  untrained                                          43.7
-  trained on RubricHub's rubrics, best step 400      68.5
-  trained on Goaly's reader-aware rubrics, step 600  69.2
-Goaly's rubrics also check that a reply is written for its reader, a patient
-or a clinician. They aren't public; to ask about using them, contact Goaly.
-To train on your own prompts and rubrics, pass --data."""
+For access to the separate reader-aware rubrics, contact Goaly."""
+
 
 RUBRICHUB = "sojuL/RubricHub_v1"
 # The dataset as of 2026-02-03: a later edit changes no recorded run.

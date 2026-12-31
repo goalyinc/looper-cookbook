@@ -6,14 +6,19 @@ from __future__ import annotations
 
 import ast
 import copy
+import getpass
 import json
+import logging
+import os
 import pathlib
 import re
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
 
 from looper_cookbook._version import __version__ as cookbook_version
+from looper_cookbook.recipes.health_rl import train
 from looper_cookbook.tests import notebooks
 from looper_sdk import __version__ as sdk_version
 
@@ -23,6 +28,15 @@ every_tutorial = pytest.mark.parametrize("path", TUTORIALS, ids=lambda path: pat
 every_notebook = pytest.mark.parametrize(
     "path", TUTORIALS + RECIPES, ids=lambda path: f"{path.parent.name}/{path.stem}"
 )
+
+
+@pytest.fixture(autouse=True)
+def _progress_logger_as_found() -> Iterator[None]:
+    # A notebook run here calls ``show_progress``, which changes the logger for the whole process.
+    progress = logging.getLogger("looper_sdk.progress")
+    found = (progress.handlers[:], progress.level, progress.propagate)
+    yield
+    progress.handlers[:], progress.level, progress.propagate = found
 
 
 def test_the_tutorials_and_recipes_are_found() -> None:
@@ -105,6 +119,18 @@ def test_a_tutorial_pins_its_package_in_the_first_code_cell(path: pathlib.Path) 
 
 
 @every_notebook
+def test_a_notebook_shows_the_sdks_startup_progress_before_it_starts_a_client(
+    path: pathlib.Path,
+) -> None:
+    starts = ("create_training_client", "create_sampling_client", "train.main(", "train.sample(")
+    cells = [cell for cell in notebooks.read(path) if cell.kind == "code"]
+    started = [i for i, cell in enumerate(cells) if any(s in cell.source for s in starts)]
+    if started:
+        shown = next(i for i, cell in enumerate(cells) if "show_progress()" in cell.source)
+        assert shown <= started[0]
+
+
+@every_notebook
 def test_training_cells_report_their_planned_final_step(path: pathlib.Path) -> None:
     for cell in notebooks.read(path):
         if cell.kind != "code":
@@ -127,6 +153,102 @@ def test_a_tutorial_takes_the_key_from_its_placeholder(path: pathlib.Path) -> No
     assert source.count("api_key=API_KEY") == sessions
     sessions += scripts
     assert notebooks.parameters(cells).get("API_KEY") == ("YOUR_API_KEY" if sessions else None)
+
+
+@pytest.mark.parametrize("port", ["bad", "0", "65536", ""])
+async def test_health_trial_refuses_invalid_ports_before_key_entry(port: str) -> None:
+    with pytest.raises(ValueError, match="TRAINING_JUDGE_URL.*port"):
+        await notebooks.run(
+            notebooks.RECIPES / "health_rl.ipynb",
+            {"TRAINING_JUDGE_URL": f"https://judge.invalid:{port}/v1"},
+        )
+
+
+async def test_health_trial_leaves_looper_key_errors_to_the_sdk(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LOOPER_API_KEY", "original")
+    monkeypatch.setattr(
+        getpass, "getpass", lambda label: "bad key" if "Looper" in label else "judge"
+    )
+    with pytest.raises(ValueError, match="LOOPER_API_KEY") as error:
+        await notebooks.run(
+            notebooks.RECIPES / "health_rl.ipynb",
+            {
+                "TRAINING_JUDGE_URL": "https://judge.invalid/v1",
+                "BASE_URL": "https://looper.invalid",
+            },
+        )
+    assert "bad key" not in str(error.value)
+    assert os.environ["LOOPER_API_KEY"] == "original"
+
+
+@pytest.mark.parametrize(("conversations", "count"), [(0, 2), (10, 3)])
+async def test_health_trial_prompts_only_for_needed_keys_and_restores_the_environment(
+    conversations: int,
+    count: int,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = notebooks.RECIPES / "health_rl.ipynb"
+    prompts = []
+
+    def enter(prompt: str) -> str:
+        prompts.append(prompt)
+        return "trial-secret" if len(prompts) < count else ""
+
+    monkeypatch.setattr(getpass, "getpass", enter)
+    monkeypatch.setenv("LOOPER_API_KEY", "original")
+    monkeypatch.delenv("TRAINING_JUDGE_API_KEY", raising=False)
+    missing = "BENCHMARK_JUDGE_API_KEY" if conversations else "TRAINING_JUDGE_API_KEY"
+    with pytest.raises(SystemExit, match=missing):
+        await notebooks.run(
+            path,
+            {
+                "TRAINING_JUDGE_URL": "https://judge.invalid:8443/v1",
+                "EVAL_CONVERSATIONS": conversations,
+                "RESUME_FROM": "saved-run",
+                "BASE_URL": "https://looper.invalid",
+            },
+        )
+    assert len(prompts) == count
+    assert prompts[0] == "Looper API key: "
+    assert "Training judge (https://judge.invalid:8443/v1)" in prompts[1]
+    if conversations:
+        assert "HealthBench" in prompts[2]
+    output = capsys.readouterr().out
+    assert ("Resuming repeats the paid baseline" in output) == bool(conversations)
+    assert "api.looper.goaly.ai" not in output
+    assert "trial-secret" not in output
+    assert "Saves at the end." in output
+    assert "save every" not in output.lower()
+    assert ("HealthBench: off" in output) == (conversations == 0)
+    assert os.environ["LOOPER_API_KEY"] == "original"
+    assert "TRAINING_JUDGE_API_KEY" not in os.environ
+
+
+async def test_health_sampling_needs_no_judge_settings_and_restores_the_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cells = notebooks.read(notebooks.RECIPES / "health_rl.ipynb")
+    [cell] = [cell for cell in cells if cell.kind == "code" and "CHECKPOINT_TO_TRY" in cell.source]
+    source = cell.source.replace("CHECKPOINT_TO_TRY = None", 'CHECKPOINT_TO_TRY = "saved"')
+    asked = []
+
+    async def sample(*arguments: str) -> None:
+        asked.append((arguments, os.environ["LOOPER_API_KEY"]))
+
+    monkeypatch.setattr(train, "sample", sample)
+    monkeypatch.setattr(getpass, "getpass", lambda label: "trial-secret")
+    monkeypatch.setenv("LOOPER_API_KEY", "original")
+    # The settings cell alone has run: the review cell, which needs a judge URL, has not.
+    namespace = notebooks.parameters(cells)
+    code = compile(source, "sampling cell", "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+    await eval(code, namespace)
+    question = "My ankle has been swollen for a week. Should I worry?"
+    settings = ("https://api.looper.goaly.ai", "my-first-project", "Qwen/Qwen3.5-9B")
+    assert asked == [((*settings, "saved", question), "trial-secret")]
+    assert os.environ["LOOPER_API_KEY"] == "original"
 
 
 @every_tutorial

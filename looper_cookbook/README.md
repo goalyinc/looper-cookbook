@@ -5,6 +5,11 @@ The cookbook's package. Everything that runs is here; the
 
 ## Usage
 
+`steps` is the final step, including any progress in a checkpoint.
+For 15 more steps from step 63, pass `steps=78`. A loop returns an empty list if the target
+is already reached. Recipes check this before allocating a trainer and
+ask for a higher target when resuming.
+
 A loop trains a run you created, so these need a Looper server:
 `training_client` and `sampling_client` are the SDK's clients for the run
 and its sampler, and `formatter` the model's
@@ -89,8 +94,7 @@ Rules:
   sampler, which the caller creates from the run's training client. It
   returns what the run reported. Creating the run and its sampler,
   preparing the data and saving are its caller's, as `recipes/sft_basic.py`
-  and `recipes/rl_basic.py` show. It has no recovery: an error raises, and
-  a `RunRolledBack` is its caller's to answer.
+  and `recipes/rl_basic.py` show. A rollback remains the caller’s to handle.
 - A loop is a module here, short enough to read and meant to be copied
   and changed.
 - A conversation its model's format cannot hold is refused, never trained

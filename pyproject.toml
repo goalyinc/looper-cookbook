@@ -17,6 +17,8 @@ dependencies = [
     "transformers>=5.19.0,<6",
     # The training recipes load datasets from the Hugging Face Hub.
     "datasets>=5.2.0,<6",
+    # HealthBench loads an HTTPS file through the Datasets filesystem backend.
+    "fsspec[http]>=2026.2.0,<2027",
     # The LLM-judge verifiers' requests to a judge model's API. The SDK
     # needs it too, with this range.
     "httpx>=0.28.1,<1",

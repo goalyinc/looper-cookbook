@@ -58,6 +58,7 @@ from looper_cookbook.datasets.tasks import TaskDataset
 from looper_cookbook.episode_sessions.agent_session import AgentSession
 from looper_cookbook.message_formatters.base import Message, MessageFormatter
 from looper_cookbook.message_formatters.models import message_formatter
+from looper_cookbook.recipes import RecipeHelp, show_progress
 from looper_cookbook.verifiers.final_number import FinalNumber
 from looper_sdk import (
     DEFAULT_BASE_URL,
@@ -221,23 +222,32 @@ async def main(args: argparse.Namespace) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="An RL job: GSM8K, or your math problems.")
-    parser.add_argument("--url", default=DEFAULT_BASE_URL)
+    parser = argparse.ArgumentParser(
+        formatter_class=RecipeHelp,
+        description="An RL job: GSM8K, or your math problems.",
+    )
+    parser.add_argument("--url", default=DEFAULT_BASE_URL, help="Looper API URL")
     parser.add_argument(
         "--project",
         default=os.environ.get("LOOPER_PROJECT", "my-first-project"),
-        help="the project to save into: $LOOPER_PROJECT, or my-first-project if it is unset",
+        help="Looper project for this run (set with LOOPER_PROJECT)",
     )
-    parser.add_argument("--model", default="Qwen/Qwen3.5-9B")
-    parser.add_argument("--tokenizer", help="the tokenizer's name or directory; the model's")
+    parser.add_argument("--model", default="Qwen/Qwen3.5-9B", help="base model")
+    parser.add_argument(
+        "--tokenizer", help="tokenizer name or directory (uses the model’s tokenizer if omitted)"
+    )
     parser.add_argument("--data", help="a JSONL file of problems; GSM8K without it")
     parser.add_argument(
         "--eval-data", help="a JSONL file of held-out problems; GSM8K's test split without --data"
     )
     parser.add_argument("--eval-problems", type=int, help="the held-out problems measured; all")
-    parser.add_argument("--eval-every", type=int, help="steps between held-out measurements")
+    parser.add_argument(
+        "--eval-every",
+        type=int,
+        help="steps between evaluations (by default, only before and after training)",
+    )
     parser.add_argument("--thinking", action="store_true", help="let the model reason first")
-    parser.add_argument("--lora-rank", type=int, default=32)
+    parser.add_argument("--lora-rank", type=int, default=32, help="rank of the LoRA adapters")
     parser.add_argument("--full", action="store_true", help="train every parameter instead")
     parser.add_argument("--max-turn-tokens", type=int, default=512, help="a turn's token budget")
     parser.add_argument("--steps", type=int, default=50, help="optimizer steps")
@@ -250,6 +260,12 @@ if __name__ == "__main__":
         help="turns the sampler runs at once: one Qwen3.5-9B GPU's 192 by default",
     )
     parser.add_argument("--seed", type=int, default=0, help="fixes each pass's order")
-    parser.add_argument("--learning-rate", type=float, help="the run's rate")
+    parser.add_argument(
+        "--learning-rate",
+        type=float,
+        help=f"initial learning rate (LoRA {LEARNING_RATES['lora']:g}, "
+        f"full training {LEARNING_RATES['full']:g})",
+    )
     parser.add_argument("--checkpoint", help="the checkpoint's name; rl-basic-… by default")
+    show_progress()
     asyncio.run(main(parser.parse_args()))

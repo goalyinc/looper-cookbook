@@ -7,7 +7,8 @@ the cookbook's RL loop. The recipe's page is ``README.md``.
    ``--training-judge-url``, any provider that serves it, and, for the HealthBench checks,
    GPT-4.1 by default, the official setup's grader (``--benchmark-judge-*``
    picks another). The recipe stops at once if a judge's key is
-   missing from the environment.
+   missing from the environment. Looper checks spending when the session
+   opens, before the recipe downloads data.
 2. **The tasks.** RubricHub's medical prompts, or ``--data`` (``tasks.py``).
    An attempt is an ``AgentSession`` of one turn, with thinking on, scored
    by ``health_train_reward``: 0 when the reply has the model talking to
@@ -24,7 +25,7 @@ the cookbook's RL loop. The recipe's page is ``README.md``.
    of ``--expected-attempt-tokens``, not one where every answer runs to its
    limit: that would take a trainer twice as wide, idle while the judge
    grades. A longer step still trains, just more slowly.
-5. **The loop.** ``train_rl_async.train`` takes ``--steps`` steps with
+5. **The loop.** ``train_rl_async.train`` trains up to ``--steps`` with
    DAPO's loss, each reward with DAPO's overlong penalty added
    (``--penalty-buffer``, ``--penalty-factor``) after groups whose judge
    rewards all tie are dropped and replaced (DAPO's dynamic sampling), and
@@ -33,9 +34,11 @@ the cookbook's RL loop. The recipe's page is ``README.md``.
    and graded while the trainer trains: with none ahead, the trainer
    would wait for every step's grading.
    The run's state is saved every ``--save-every`` steps, and each save is
-   printed. ``--resume-from`` starts a new run from one, at its step, so a
-   run that stopped, as when its judge failed, continues from its last save.
+   printed.
+   ``--resume-from`` starts a new run at the saved step with the saved state.
 6. **The checkpoint.** The recipe saves one and waits until it is uploaded.
+
+``sample`` asks a saved checkpoint one question, with no judge.
 
     TRAINING_JUDGE_API_KEY=… BENCHMARK_JUDGE_API_KEY=… LOOPER_API_KEY=sk-… \\
         python -m looper_cookbook.recipes.health_rl.train --training-judge-url https://your-provider.example/v1
@@ -44,7 +47,7 @@ A trial that takes minutes and pays for no HealthBench grading:
 
     python -m looper_cookbook.recipes.health_rl.train \\
         --training-judge-url https://your-provider.example/v1 \\
-        --prompts 64 --steps 4 --batch-size 8 --eval-conversations 0
+        --prompts 64 --steps 4 --batch-size 8 --concurrency 64 --eval-conversations 0
 """
 
 from __future__ import annotations
@@ -54,15 +57,19 @@ import asyncio
 import dataclasses
 import os
 from collections.abc import Sequence
+from functools import partial
 from uuid import uuid4
 
 from transformers import AutoTokenizer
 
 from looper_cookbook import train_rl, train_rl_async
+from looper_cookbook._steps import require_remaining_steps
 from looper_cookbook.algorithms.length_penalty import LengthPenalty
 from looper_cookbook.datasets.tasks import TaskDataset
+from looper_cookbook.episode_sessions.agent_session import AgentSession
 from looper_cookbook.message_formatters.base import MessageFormatter
 from looper_cookbook.message_formatters.models import message_formatter
+from looper_cookbook.recipes import RecipeHelp, show_progress, tied_groups
 from looper_cookbook.recipes.health_rl import healthbench, tasks
 from looper_cookbook.verifiers.llm_judge.base import JudgeClient
 from looper_sdk import (
@@ -71,10 +78,13 @@ from looper_sdk import (
     Dapo,
     Full,
     Lora,
+    SamplerConfig,
     SamplingParams,
     ServiceClient,
+    SpendRefused,
     StateCheckpoint,
     TrainingConfig,
+    Unauthenticated,
 )
 
 # The run's rate when --learning-rate names none. Full weights: Goaly's runs'.
@@ -106,37 +116,105 @@ def fitting(
     ]
 
 
-def show(report: train_rl.StepReport) -> None:
+def show(report: train_rl.StepReport, *, notebook_target: int | None = None) -> None:
     """Prints a report as one line: its step, then each of ``SHOWN_METRICS``
     it holds. The first line, of the step the run starts at, is the
     HealthBench check before any training. ``eval/reward`` times 100 is the
     check's HealthBench score. A step that saved the run's state adds a line
-    naming the save, which ``--resume-from`` takes."""
+    naming the save. Pass the notebook's final step to show cell settings
+    instead of command-line flags."""
     shown = [
         f"{name} {report.metrics[name]:.3f}" for name in SHOWN_METRICS if name in report.metrics
     ]
-    print(f"step {report.step}: {', '.join(shown)}")
+    if report.result is not None:
+        shown.append(f"lr {report.result.lr:.3g}")
+    print(f"step {report.step}: {', '.join(shown)}{tied_groups(report.metrics)}")
+    if report.metrics.get("groups_trained") == 0:
+        print(
+            f"Warning: all answers to each question tied at step {report.step}. "
+            "Check whether answers were cut off or the judge gave every answer the same score.",
+            flush=True,
+        )
     if report.checkpoint is not None:
         name = report.checkpoint.name
-        print(f"saved {name!r}: --resume-from {name} continues the run from step {report.step}")
-
-
-def require_keys(*names: str | None) -> None:
-    """Stops the recipe, before anything starts, when a judge's key is
-    missing from the environment."""
-    missing = [name for name in names if name is not None and not os.environ.get(name)]
-    if missing:
-        raise SystemExit(
-            f"set {' and '.join(missing)} first: the judges read their API keys from "
-            "the environment. --eval-conversations 0 skips the HealthBench checks, "
-            "which need BENCHMARK_JUDGE_API_KEY"
+        if notebook_target is not None:
+            if report.step < notebook_target:
+                print(f"Saved step {report.step}. Wait for {name!r} to show ready_to_use.")
+                print(
+                    "To resume from it, paste these lines into Settings and rerun from there:\n"
+                    f"RESUME_FROM = {name!r}\nSTEPS = {notebook_target}"
+                )
+            return
+        print(
+            f"Saved step {report.step}. Once the checkpoint is ready, resume with "
+            f"--resume-from {name} and set --steps above {report.step}."
         )
 
 
-async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
-    """Runs the recipe, and returns the loop's reports."""
-    # 1. The judges, each read from its own API.
+def require_keys(training: str | None, benchmark: str | None) -> None:
+    """Check only the judges the run uses. A local judge may need no key."""
+    if training and not os.environ.get(training, "").strip():
+        raise SystemExit(
+            f"Set {training} to your training judge provider's API key. "
+            "The provider bills you separately from Looper, even with evaluation off."
+        )
+    if benchmark and not os.environ.get(benchmark, "").strip():
+        raise SystemExit(
+            f"Set {benchmark} to your HealthBench grader's API key, "
+            "or pass --eval-conversations 0 to skip the paid checks."
+        )
+
+    for name in (training, benchmark):
+        if name:
+            key = os.environ[name]
+            if not key.isascii() or not key.isprintable() or any(c in key for c in " '\""):
+                raise SystemExit(
+                    f"Paste the {name} key without quotes, spaces or hidden characters."
+                )
+
+
+def prepare_data(
+    args: argparse.Namespace,
+    training_judge: JudgeClient.Config,
+    benchmark_judge: JudgeClient.Config,
+) -> tuple[MessageFormatter, TaskDataset, list[AgentSession.Config]]:
+    tokenizer = AutoTokenizer.from_pretrained(args.tokenizer or args.model)
+    formatter = message_formatter(args.model, tokenizer, enable_thinking=args.thinking)
+
+    if args.data is None:
+        print(tasks.DEFAULT_DATA_NOTICE + "\n")
+    prompts = tasks.load(args.data)
+    if args.prompts is not None:
+        prompts = prompts[: args.prompts]
+    kept = fitting(prompts, formatter, room=args.max_episode_tokens - args.max_turn_tokens)
+    print(f"train: {len(kept)} prompts, of {len(prompts)} read")
+    if not kept:
+        raise SystemExit("no prompt fits --max-episode-tokens, so there is nothing to train")
+    train_tasks = tasks.tasks(
+        kept, judge=training_judge, max_episode_tokens=args.max_episode_tokens
+    )
+    dataset = TaskDataset(train_tasks, batch_size=args.batch_size, seed=args.seed)
+
+    held_out = []
+    if args.eval_conversations:
+        print("Loading HealthBench for the before and after checks…", flush=True)
+        chosen = healthbench.sample(healthbench.conversations(), args.eval_conversations)
+        held_out = healthbench.tasks(
+            chosen, judge=benchmark_judge, max_episode_tokens=args.eval_max_episode_tokens
+        )
+        print(f"HealthBench checks: {len(held_out)} conversations")
+    return formatter, dataset, held_out
+
+
+async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[train_rl.StepReport]:
+    """Return the loop's reports. In a notebook, show the resume settings."""
+    if args.steps < 1:
+        raise SystemExit("Choose a positive final step, for example --steps 4.")
+    if args.eval_conversations < 0:
+        raise SystemExit("Use --eval-conversations 0 to skip evaluation or a positive count.")
     checking = args.eval_conversations != 0
+    if checking and args.resume_from and not notebook:
+        print("Resuming repeats both paid HealthBench checks. Use --eval-conversations 0 to skip.")
     benchmark_judge = healthbench.judge(
         model=args.benchmark_judge_model,
         base_url=args.benchmark_judge_url,
@@ -157,34 +235,6 @@ async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
         # A JudgeError ends the run, so ride out a few minutes of rate limits or outage.
         max_attempts=12,
     )
-    tokenizer = AutoTokenizer.from_pretrained(args.tokenizer or args.model)
-    formatter = message_formatter(args.model, tokenizer, enable_thinking=args.thinking)
-
-    # 2. The tasks the run trains on, a batch of them a step.
-    if args.data is None:
-        print(tasks.DEFAULT_DATA_NOTICE + "\n")
-    prompts = tasks.load(args.data)
-    if args.prompts is not None:
-        prompts = prompts[: args.prompts]
-    kept = fitting(prompts, formatter, room=args.max_episode_tokens - args.max_turn_tokens)
-    print(f"train: {len(kept)} prompts, of {len(prompts)} read")
-    if not kept:
-        raise SystemExit("no prompt fits --max-episode-tokens, so there is nothing to train")
-    train_tasks = tasks.tasks(
-        kept, judge=training_judge, max_episode_tokens=args.max_episode_tokens
-    )
-    dataset = TaskDataset(train_tasks, batch_size=args.batch_size, seed=args.seed)
-
-    # 3. The HealthBench checks. Nothing sampled for them trains.
-    held_out = []
-    if checking:
-        chosen = healthbench.sample(healthbench.conversations(), args.eval_conversations)
-        held_out = healthbench.tasks(
-            chosen, judge=benchmark_judge, max_episode_tokens=args.eval_max_episode_tokens
-        )
-        print(f"HealthBench checks: {len(held_out)} conversations")
-
-    # 4. The run and its sampler: the run sized for training's episodes, the sampler for both.
     kind = Full() if args.full else Lora(rank=args.lora_rank)
     rate = args.learning_rate
     if rate is None:
@@ -198,17 +248,43 @@ async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
     )
     longest = max(args.max_episode_tokens, args.eval_max_episode_tokens if checking else 0)
     config = ServiceClient.Config(base_url=args.url, project=args.project, display_name="health-rl")
-    async with await config.build() as service:
+    print("Checking your Looper key and available credits…", flush=True)
+    try:
+        service = await config.build()
+    except SpendRefused as error:
+        error.add_note(
+            "Check your organization’s balance and vouchers in Looper Billing. "
+            "No data was downloaded and no GPUs were requested."
+        )
+        raise
+    except Unauthenticated as error:
+        error.add_note(f"Check that LOOPER_API_KEY is a valid API key for {args.url}.")
+        raise
+    async with service:
         if args.resume_from is not None:
             saved = await service.get_checkpoint_by_name(args.resume_from)
             if not isinstance(saved, StateCheckpoint):
                 raise SystemExit(f"{args.resume_from!r} holds weights alone: resume from a save")
-            # The new run starts at the save's step, with its weights and optimizer state.
+            require_remaining_steps(saved.version.step, args.steps)
             training = dataclasses.replace(training, model=None, init_checkpoint_id=saved.id)
-        print("starting the run and its sampler; each can take minutes")
-        training_client = await service.create_training_client(
-            training, expected_steps=args.steps, timeout_s=20 * 60
+            source = "--learning-rate" if args.learning_rate is not None else "the recipe default"
+            print(f"Learning rate from {source}. Use the same rate as your original run.")
+        print(
+            "Preparing the tokenizer and data. The first run may need to download them.", flush=True
         )
+        # Keep session heartbeats running during downloads and tokenization.
+        formatter, dataset, held_out = await asyncio.to_thread(
+            prepare_data, args, training_judge, benchmark_judge
+        )
+        print(
+            f"Starting the trainer for {args.model}. Waiting for GPUs can take several minutes.",
+            flush=True,
+        )
+        startup_timeout_s = args.startup_timeout_minutes * 60
+        training_client = await service.create_training_client(
+            training, expected_steps=args.steps, timeout_s=startup_timeout_s
+        )
+        print("Starting the sampler that generates answers…", flush=True)
         sampling_client = await training_client.create_sampling_client(
             max_seq_len=longest,
             # The most answers ever in flight: the step's and those of the steps ahead.
@@ -216,10 +292,14 @@ async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
                 args.concurrency,
                 args.batch_size * args.group_size * (args.max_policy_lag + 1),
             ),
-            timeout_s=20 * 60,
+            timeout_s=startup_timeout_s,
         )
 
-        # 5. The loop: an optimizer step per batch, and a printed line per report.
+        if checking:
+            print("Running the first HealthBench check before training.", flush=True)
+        else:
+            print("Generating answers and waiting for judge scores.", flush=True)
+
         penalty = None
         if args.penalty_factor > 0:
             penalty = LengthPenalty(
@@ -248,29 +328,98 @@ async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
             formatter=formatter,
             steps=args.steps,
             eval_tasks=held_out,
-            on_step=show,
+            on_step=partial(show, notebook_target=args.steps if notebook else None),
         )
 
-        # 6. The checkpoint, saved and then waited for until it is uploaded.
         name = args.checkpoint or f"health-rl-{uuid4().hex[:8]}"
+        if not any(report.metrics.get("groups_trained", 0) > 0 for report in reports):
+            print(
+                "Warning: rewards tied in every group at every step. "
+                "Check the scores before using this checkpoint."
+            )
+        print(f"Reached step {args.steps}. Saving checkpoint {name!r}…", flush=True)
         saved = await (await training_client.save_state(name)).result(timeout_s=300)
         ready = await service.wait_checkpoint(saved.id, timeout_s=15 * 60)
         print(f"checkpoint {name!r}: {ready.state.value}, {ready.size_bytes} bytes")
+        print(f"Find {name!r} under Checkpoints in project {args.project!r}.")
+        if notebook:
+            print(
+                "To train further, paste this line into Settings, "
+                f"raise STEPS above {args.steps} and rerun from there:\nRESUME_FROM = {name!r}"
+            )
     return reports
+
+
+async def sample(url: str, project: str, model: str, checkpoint: str, question: str) -> None:
+    """Prints ``checkpoint``'s answer to ``question``, asked as the recipe's
+    defaults train a prompt: one user turn, with the default thinking mode
+    and token limits. It starts a sampler of the checkpoint, which Looper
+    bills, and calls no judge.
+
+    Args:
+        url: Looper API URL.
+        project: The project that holds the checkpoint.
+        model: The checkpoint's base model, for its tokenizer.
+        checkpoint: A ready checkpoint's name in the project.
+        question: The user's message.
+    """
+    defaults = arguments()
+    episode_tokens = defaults.get_default("max_episode_tokens")
+    tokenizer = AutoTokenizer.from_pretrained(model)
+    formatter = message_formatter(
+        model, tokenizer, enable_thinking=defaults.get_default("thinking")
+    )
+    prompt = formatter.build_generation_prompt([{"role": "user", "content": question}])
+    if len(prompt) >= episode_tokens:
+        raise ValueError(
+            f"The question is {len(prompt)} tokens, and a question and its answer together "
+            f"may use {episode_tokens}. Shorten the question."
+        )
+    # The temperature and top_p of the HealthBench checks.
+    params = SamplingParams(
+        max_tokens=min(defaults.get_default("max_turn_tokens"), episode_tokens - len(prompt)),
+        temperature=0.6,
+        top_p=0.95,
+        stop_token_ids=formatter.stop_token_ids,
+    )
+    sampler_config = SamplerConfig(
+        checkpoint_name=checkpoint, max_seq_len=episode_tokens, max_concurrent_sequences=1
+    )
+    config = ServiceClient.Config(base_url=url, project=project, display_name="health-rl")
+    async with await config.build() as service:
+        print(f"Starting a sampler of {checkpoint!r}. This can take several minutes.", flush=True)
+        sampler = await service.create_sampling_client(sampler_config, timeout_s=20 * 60)
+        try:
+            print("Waiting for the answer…", flush=True)
+            result = await (await sampler.sample(prompt, params=params)).result(timeout_s=600)
+        finally:
+            await sampler.stop()
+    reply, _ = formatter.parse_response(result.sequences[0].token_ids)
+    print(f"\n{question}\n")
+    print(
+        reply["content"].strip()
+        or "(No answer: the reply ended while the model was still reasoning. "
+        "Ask a shorter or simpler question.)"
+    )
 
 
 def arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="RL on medical questions graded by rubrics, checked on HealthBench."
+        formatter_class=RecipeHelp,
+        description="Train on medical questions. Your judge providers bill separately from Looper.",
+        epilog="For a short trial, supply --training-judge-url and add --prompts 64 --steps 4 "
+        "--batch-size 8 --concurrency 64 --eval-conversations 0. Only the training judge is used.",
     )
-    parser.add_argument("--url", default=DEFAULT_BASE_URL)
+    parser.add_argument("--url", default=DEFAULT_BASE_URL, help="Looper API URL")
     parser.add_argument(
         "--project",
         default=os.environ.get("LOOPER_PROJECT", "my-first-project"),
-        help="the project to save into: $LOOPER_PROJECT, or my-first-project if it is unset",
+        help="Looper project for this run (set with LOOPER_PROJECT)",
     )
-    parser.add_argument("--model", default="Qwen/Qwen3.5-9B")
-    parser.add_argument("--tokenizer", help="the tokenizer's name or directory; the model's")
+    parser.add_argument("--model", default="Qwen/Qwen3.5-9B", help="base model")
+    parser.add_argument(
+        "--tokenizer", help="tokenizer name or directory (uses the model’s tokenizer if omitted)"
+    )
     parser.add_argument(
         "--thinking",
         action=argparse.BooleanOptionalAction,
@@ -278,34 +427,41 @@ def arguments() -> argparse.ArgumentParser:
         help="let the model reason before it answers; only the answer is graded",
     )
     parser.add_argument(
-        "--data", help="a JSONL file or Hugging Face dataset of prompts and rubrics; RubricHub's"
+        "--data",
+        help="JSONL file or Hugging Face dataset of prompts and rubrics (default: RubricHub)",
     )
-    parser.add_argument("--prompts", type=int, help="train on the first this many prompts; all")
+    parser.add_argument(
+        "--prompts", type=int, help="limit training to the first N prompts (default: all)"
+    )
     parser.add_argument(
         "--training-judge-url",
         required=True,
-        help="the chat-completions API of any provider that serves the judge model",
+        help="required base URL for the judge. The recipe adds /chat/completions",
     )
-    parser.add_argument("--training-judge-model", default="openai/gpt-oss-120b")
+    parser.add_argument(
+        "--training-judge-model",
+        default="openai/gpt-oss-120b",
+        help="model that grades training answers",
+    )
     parser.add_argument(
         "--training-judge-key-env",
         default="TRAINING_JUDGE_API_KEY",
-        help="the environment variable holding the judge's key; 'none' for a server without one",
+        help="training judge key variable (use 'none' for a server without authentication)",
     )
     parser.add_argument(
         "--benchmark-judge-url",
         default=healthbench.BENCHMARK_JUDGE_URL,
-        help="the HealthBench grader's chat-completions API; the official setup's",
+        help="base URL for the HealthBench grader",
     )
     parser.add_argument(
         "--benchmark-judge-model",
         default=healthbench.BENCHMARK_JUDGE_MODEL,
-        help="the HealthBench grader; the official setup's, GPT-4.1, so scores compare",
+        help="grading model for HealthBench",
     )
     parser.add_argument(
         "--benchmark-judge-key-env",
         default="BENCHMARK_JUDGE_API_KEY",
-        help="the environment variable holding the grader's key; 'none' for none",
+        help="environment variable for the evaluation key (unused with --eval-conversations 0)",
     )
     parser.add_argument(
         "--training-judge-max-tokens", type=int, default=8192, help="a judge reply's token limit"
@@ -314,7 +470,7 @@ def arguments() -> argparse.ArgumentParser:
         "--eval-conversations",
         type=int,
         default=500,
-        help="HealthBench conversations each check grades with GPT-4.1; 5000 for all, 0 for none",
+        help="conversations per paid check before and after training. Use 0 to skip both",
     )
     parser.add_argument(
         "--eval-every", type=int, help="steps between HealthBench checks; only before and after"
@@ -327,7 +483,7 @@ def arguments() -> argparse.ArgumentParser:
         help="a save the recipe printed, such as 'run-…-step-300': the run continues from its "
         "step, with its weights and optimizer state; pass the settings that run had",
     )
-    parser.add_argument("--lora-rank", type=int, default=32)
+    parser.add_argument("--lora-rank", type=int, default=32, help="rank of the LoRA adapters")
     parser.add_argument(
         "--full",
         action=argparse.BooleanOptionalAction,
@@ -377,7 +533,12 @@ def arguments() -> argparse.ArgumentParser:
         default=0.5,
         help="the length penalty at --max-turn-tokens; 0 for none",
     )
-    parser.add_argument("--steps", type=int, default=500, help="optimizer steps")
+    parser.add_argument(
+        "--steps",
+        type=int,
+        default=500,
+        help="final optimizer step (from step 63, use 78 for 15 more steps)",
+    )
     parser.add_argument("--batch-size", type=int, default=32, help="prompts per step")
     parser.add_argument("--group-size", type=int, default=8, help="attempts per prompt")
     parser.add_argument(
@@ -393,15 +554,30 @@ def arguments() -> argparse.ArgumentParser:
         default=256,
         help="answers the sampler writes at once, which sets how many GPUs it gets",
     )
+    parser.add_argument(
+        "--startup-timeout-minutes",
+        type=int,
+        default=60,
+        help="minutes to wait for the trainer and sampler to start, separately, "
+        "including the GPU queue and model loading (default: %(default)s)",
+    )
     parser.add_argument("--seed", type=int, default=0, help="fixes each pass's order")
-    parser.add_argument("--learning-rate", type=float, help="the run's rate")
+    parser.add_argument(
+        "--learning-rate",
+        type=float,
+        help=f"initial learning rate (LoRA {LEARNING_RATES['lora']:g}, "
+        f"full training {LEARNING_RATES['full']:g})",
+    )
     parser.add_argument("--checkpoint", help="the checkpoint's name; health-rl-… by default")
     return parser
 
 
 def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """The command line, with ``none`` as a judge's key variable read as no key."""
-    args = arguments().parse_args(argv)
+    parser = arguments()
+    args = parser.parse_args(argv)
+    if args.startup_timeout_minutes < 1:
+        parser.error("--startup-timeout-minutes must be at least 1")
     for name in ("training_judge_key_env", "benchmark_judge_key_env"):
         if getattr(args, name) is not None and getattr(args, name).lower() == "none":
             setattr(args, name, None)
@@ -409,4 +585,5 @@ def parse(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 
 if __name__ == "__main__":
+    show_progress()
     asyncio.run(main(parse()))

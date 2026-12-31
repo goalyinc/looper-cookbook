@@ -27,6 +27,7 @@ import os
 from transformers import AutoTokenizer
 
 from looper_cookbook.message_formatters.models import message_formatter
+from looper_cookbook.recipes import RecipeHelp, show_progress
 from looper_sdk import (
     DEFAULT_BASE_URL,
     SamplerConfig,
@@ -56,6 +57,12 @@ def format_usage(usage: SamplingUsage | None) -> str:
 async def main(
     url: str, project: str, model: str, checkpoint: str | None, n: int, max_tokens: int
 ) -> None:
+    config = ServiceClient.Config(
+        base_url=url,
+        project=project,
+        display_name="sampling-basic",
+        api_key=os.getenv("LOOPER_API_KEY"),
+    )
     # The prompt sft_basic trains after: the model's format, in non-thinking mode.
     tokenizer = AutoTokenizer.from_pretrained(model)
     formatter = message_formatter(model, tokenizer, enable_thinking=False)
@@ -73,7 +80,6 @@ async def main(
         max_seq_len=4096,
         max_concurrent_sequences=16,
     )
-    config = ServiceClient.Config(base_url=url, project=project, display_name="sampling-basic")
     async with await config.build() as service:
         print("starting the sampler; the first one can take minutes")
         sampler = await service.create_sampling_client(sampler_config, timeout_s=20 * 60)
@@ -99,16 +105,20 @@ async def main(
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Standalone sampling against Looper's /v1.")
-    parser.add_argument("--url", default=DEFAULT_BASE_URL)
+    parser = argparse.ArgumentParser(
+        formatter_class=RecipeHelp,
+        description="Standalone sampling against Looper's /v1.",
+    )
+    parser.add_argument("--url", default=DEFAULT_BASE_URL, help="Looper API URL")
     parser.add_argument(
         "--project",
         default=os.environ.get("LOOPER_PROJECT", "my-first-project"),
-        help="where to find checkpoints: $LOOPER_PROJECT, or my-first-project if it is unset",
+        help="Looper project containing the checkpoint (set with LOOPER_PROJECT)",
     )
-    parser.add_argument("--model", choices=MODELS, default=MODELS[0])
+    parser.add_argument("--model", choices=MODELS, default=MODELS[0], help="base model")
     parser.add_argument("--checkpoint", help="a checkpoint's name in the project")
     parser.add_argument("--n", type=int, default=2, help="completions of each question")
-    parser.add_argument("--max-tokens", type=int, default=256)
+    parser.add_argument("--max-tokens", type=int, default=256, help="token limit per answer")
     args = parser.parse_args()
+    show_progress()
     asyncio.run(main(args.url, args.project, args.model, args.checkpoint, args.n, args.max_tokens))

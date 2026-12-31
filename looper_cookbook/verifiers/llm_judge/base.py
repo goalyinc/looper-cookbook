@@ -205,7 +205,21 @@ class JudgeClient:
                 f"the judge request failed: {type(exc).__name__}: {exc}", retryable=True
             ) from exc
         status = response.status_code
-        if status == 429 or status >= 500:
+        if status == 402:
+            raise JudgeError(
+                f"The judge provider for {config.model!r} returned HTTP 402 (Payment Required). "
+                "Check your judge provider’s balance and billing settings. "
+                "Judge usage is billed separately from Looper.",
+                retryable=False,
+            )
+        if status == 429:
+            raise JudgeError(
+                f"The judge provider for {config.model!r} returned HTTP 429 (Too Many Requests). "
+                "Check your provider’s rate limits and quota before retrying.",
+                retryable=True,
+                retry_after_s=_seconds(response.headers.get("retry-after")),
+            )
+        if status >= 500:
             raise JudgeError(
                 f"the judge's API returned HTTP {status}",
                 retryable=True,

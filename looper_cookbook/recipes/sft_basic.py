@@ -58,6 +58,7 @@ from transformers import AutoTokenizer
 from looper_cookbook import train_sft
 from looper_cookbook.datasets.conversations import ChatDataset, read_conversations
 from looper_cookbook.message_formatters.models import message_formatter
+from looper_cookbook.recipes import RecipeHelp, show_progress
 from looper_sdk import (
     DEFAULT_BASE_URL,
     AdamW,
@@ -177,26 +178,39 @@ async def main(args: argparse.Namespace) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="An SFT job: GSM8K, or your conversations.")
-    parser.add_argument("--url", default=DEFAULT_BASE_URL)
+    parser = argparse.ArgumentParser(
+        formatter_class=RecipeHelp,
+        description="An SFT job: GSM8K, or your conversations.",
+    )
+    parser.add_argument("--url", default=DEFAULT_BASE_URL, help="Looper API URL")
     parser.add_argument(
         "--project",
         default=os.environ.get("LOOPER_PROJECT", "my-first-project"),
-        help="the project to save into: $LOOPER_PROJECT, or my-first-project if it is unset",
+        help="Looper project for this run (set with LOOPER_PROJECT)",
     )
-    parser.add_argument("--model", default="Qwen/Qwen3.5-9B")
-    parser.add_argument("--tokenizer", help="the tokenizer's name or directory; the model's")
+    parser.add_argument("--model", default="Qwen/Qwen3.5-9B", help="base model")
+    parser.add_argument(
+        "--tokenizer", help="tokenizer name or directory (uses the model’s tokenizer if omitted)"
+    )
     parser.add_argument("--data", help="a JSONL file of conversations; GSM8K without it")
     parser.add_argument("--thinking", action="store_true", help="the turns carry reasoning")
-    parser.add_argument("--lora-rank", type=int, default=32)
+    parser.add_argument("--lora-rank", type=int, default=32, help="rank of the LoRA adapters")
     parser.add_argument("--full", action="store_true", help="train every parameter instead")
     parser.add_argument("--max-seq-len", type=int, default=2048, help="a datum's longest length")
     parser.add_argument("--batch-size", type=int, default=64, help="conversations per step")
     parser.add_argument("--epochs", type=int, default=1, help="passes over the data")
     parser.add_argument("--seed", type=int, default=0, help="fixes each pass's order")
-    parser.add_argument("--learning-rate", type=float, help="the first step's rate")
-    parser.add_argument("--schedule", choices=train_sft.SCHEDULES, default="linear")
+    parser.add_argument(
+        "--learning-rate",
+        type=float,
+        help=f"initial learning rate (LoRA {LEARNING_RATES['lora']:g}, "
+        f"full training {LEARNING_RATES['full']:g})",
+    )
+    parser.add_argument(
+        "--schedule", choices=train_sft.SCHEDULES, default="linear", help="learning rate schedule"
+    )
     parser.add_argument("--steps-ahead", type=int, default=1, help="steps submitted ahead")
     parser.add_argument("--checkpoint", help="the checkpoint's name; sft-basic-… by default")
     parser.add_argument("--metrics", help="a JSONL file to append each step's metrics to")
+    show_progress()
     asyncio.run(main(parser.parse_args()))

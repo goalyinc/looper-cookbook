@@ -99,6 +99,23 @@ async def test_a_refused_request_is_not_asked_again() -> None:
     assert len(api.requests) == 1
 
 
+async def test_billing_refusal_points_to_the_judge_provider() -> None:
+    api = JudgeAPI(httpx.Response(402, text="private response"))
+    with pytest.raises(JudgeError, match="HTTP 402") as raised:
+        await api.client().ask(QUESTION, yes_or_no)
+    assert "balance" in str(raised.value) and "separately from Looper" in str(raised.value)
+    assert "private response" not in str(raised.value)
+    assert not raised.value.retryable and len(api.requests) == 1
+
+
+async def test_rate_limit_keeps_retry_advice_and_surfaces_quota() -> None:
+    api = JudgeAPI(httpx.Response(429, headers={"retry-after": "30"}))
+    with pytest.raises(JudgeError, match="HTTP 429.*rate limits and quota") as raised:
+        await api.client(max_attempts=3).ask(QUESTION, yes_or_no)
+    assert raised.value.retryable and raised.value.retry_after_s == 30
+    assert len(api.requests) == 3
+
+
 def test_the_wait_doubles_or_is_the_apis_retry_after() -> None:
     assert [BACKOFF(attempt, None) for attempt in (1, 2, 3, 10)] == [2, 4, 8, 60]
     asked = JudgeError("busy", retryable=True, retry_after_s=30)

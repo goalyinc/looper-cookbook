@@ -43,15 +43,27 @@ Each attempt is an `AgentSession` of one turn:
 
 ## Run it
 
-You need:
+**Your judge providers bill you separately.** Looper credits do not cover
+training judgments or HealthBench grading. Set `--eval-conversations 0` to skip
+HealthBench and omit `BENCHMARK_JUDGE_API_KEY`. Training still uses its judge.
+
+For the command line, set these environment variables.
 
 - **A Looper API key** in `LOOPER_API_KEY`.
 - **A key for the training judge** in `TRAINING_JUDGE_API_KEY`, from any provider that serves gpt-oss-120B.
-- **A key for the HealthBench grader** in `BENCHMARK_JUDGE_API_KEY`, OpenAI's by default.
+- **Only for evaluation**, set `BENCHMARK_JUDGE_API_KEY` to the grader’s key. The default grader uses OpenAI.
 
-The recipe checks for the keys before it starts anything.
+The recipe checks the judge keys you need. The Looper SDK checks your Looper key for paste errors before connecting. If Looper refuses the session, the recipe stops before downloading data. It requests GPUs after preparing the data.
 
-To try it first, **Open in Colab Notebook**, at the top of this page, runs a short trial of the recipe in your browser: 4 steps on the first 64 prompts, with no HealthBench grading.
+For a first run, choose **Open in Colab Notebook** at the top of this page.
+Enter your judge provider’s base URL and model ID, then review the settings.
+The training cell asks for keys in hidden prompts. The trial trains for four
+steps and skips HealthBench. Keep Colab connected until
+the final checkpoint shows `ready_to_use`.
+
+If the judge returns HTTP 402, check the judge provider’s balance. For HTTP 429,
+check its rate limits and quota. After resolving the error, resume from a
+ready checkpoint if available.
 
 The recipe asks two judge models, each over a chat-completions API.
 
@@ -65,7 +77,11 @@ You can swap out either judge for another model behind a chat-completions API, b
 - **The training judge** is gpt-oss-120B, served by any provider you pass with `--training-judge-url`. Keep it for runs that compare with Goaly's.
 - **The HealthBench grader** is GPT-4.1, the official benchmark's grader. Keep it for scores that compare with published results.
 
-Each training attempt asks the training judge twice, once for the self-talk check and once for the rubric, so a step makes 512 requests, and up to three steps are graded at once. If a hosted API's rate limit slows grading, the recipe waits and asks again.
+Each answer can trigger two requests to the training judge. With eight answers
+per question, the four-step trial needs about 128 requests per step, or 512
+in total. The full recipe uses 32 questions per step, about 512 requests
+**per step**. Allow extra quota for retries and replacement groups. Up to
+three steps can be graded at once.
 
 To run it with its defaults, a LoRA of Qwen3.5-9B for 500 steps:
 
@@ -73,11 +89,17 @@ To run it with its defaults, a LoRA of Qwen3.5-9B for 500 steps:
 python -m looper_cookbook.recipes.health_rl.train --training-judge-url https://your-provider.example/v1
 ```
 
-For a quick trial that takes minutes and pays for no HealthBench grading:
+For the same four-step trial from a terminal, replace the example URL with your provider’s base URL. The recipe adds `/chat/completions`.
 
 ```bash
-python -m looper_cookbook.recipes.health_rl.train --training-judge-url https://your-provider.example/v1 --prompts 64 --steps 4 --batch-size 8 --eval-conversations 0
+python -m looper_cookbook.recipes.health_rl.train --training-judge-url https://your-provider.example/v1 --prompts 64 --steps 4 --batch-size 8 --concurrency 64 --eval-conversations 0
 ```
+
+Use periodic saves for longer runs. Wait until a checkpoint is ready before resuming.
+
+For example, after step 2, repeat the command with `--resume-from` and
+its name. Keep `--steps 4` to finish the two remaining steps. If no checkpoint
+is ready, check whether a save is still uploading before starting over.
 
 | Flag | Default | What it sets |
 |---|---|---|
@@ -91,13 +113,14 @@ python -m looper_cookbook.recipes.health_rl.train --training-judge-url https://y
 | `--eval-conversations` | 500 | How many HealthBench conversations each check grades. 5000 is all of them, and 0 skips the checks. Goaly's runs checked a sample of 500 every 100 steps, then scored their best step on all 5,000. |
 | `--eval-every`, `--save-every` | only before and after, 100 | How many steps between HealthBench checks, and between saves. |
 | `--resume-from` | none | A save the recipe printed. The run continues from its step, with its weights and optimizer state, so a run that stopped, as when its judge failed, doesn't start over. Pass the same settings as the run that saved it. |
-| `--steps`, `--batch-size`, `--group-size` | 500, 32, 8 | The number of optimizer steps, questions per step, and attempts per question. |
+| `--steps`, `--batch-size`, `--group-size` | 500, 32, 8 | Final optimizer step, questions per step, and attempts per question. To train 15 more steps from step 63, set `--steps 78`. A target of 63 or less stops before GPU allocation. |
 | `--max-policy-lag` | 2 | How many steps sampling and grading may run ahead of training ([how to choose it](../../../docs/reinforcement-learning.md#sampling-while-a-step-trains)). |
 | `--expected-attempt-tokens` | 7500 | An average attempt's tokens, which Looper sizes the trainer from. Longer steps still train, just more slowly. |
 | `--max-turn-tokens`, `--max-episode-tokens` | 12288, 14336 | The token limit for an answer, its reasoning included, and for a whole attempt, prompt and answer together. A longer prompt is skipped. |
 | `--eval-max-turn-tokens`, `--eval-max-episode-tokens` | 32768, 36864 | The same two limits for HealthBench's answers. |
 | `--penalty-buffer`, `--penalty-factor` | 4096, 0.5 | Where the length penalty starts, in tokens before `--max-turn-tokens`, and how large it gets. `--penalty-factor 0` turns it off. |
-| `--concurrency` | 256 | How many answers the sampler writes at once, which sets how many GPUs it gets. |
+| `--concurrency` | 256 | How many answers the sampler writes at once, which sets how many GPUs it gets. The trial uses 64. |
+| `--startup-timeout-minutes` | 60 | Positive whole minutes to wait for the trainer, then the same allowance for the sampler. Each wait includes queueing for GPUs and loading the model. |
 | `--learning-rate` | 4e-5 for a LoRA, 1e-6 with `--full` | The run's rate. |
 
 The recipe prints one line per report, with the step and then whichever of these metrics the report has. The first line is the HealthBench check before any training. When it trains on the default data, the recipe first prints a note saying so, with Goaly's scores.
@@ -105,7 +128,7 @@ The recipe prints one line per report, with the step and then whichever of these
 | Metric | What it is |
 |---|---|
 | `reward` | The judge's mean reward over the step's attempts, without the length penalty. |
-| `groups_trained` | The questions whose attempts didn't all get the same reward from the judge. |
+| `groups_trained` | Questions whose answers received different rewards. At zero, the step still advances. Check for truncated answers and tied scores before relying on the checkpoint. |
 | `groups_dropped_tied` | The groups dropped because all their attempts got the same reward. |
 | `length_penalized` | The share of the step's attempts the length penalty cut. |
 | `stop/max_turn_tokens` | The share of attempts cut off at the answer's token limit. These attempts score 0. |

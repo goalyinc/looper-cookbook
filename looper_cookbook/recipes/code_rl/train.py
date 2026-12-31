@@ -54,6 +54,7 @@ from looper_cookbook.environments.coding import TOOLS
 from looper_cookbook.episode_sessions.agent_session import AgentSession
 from looper_cookbook.message_formatters.base import MessageFormatter
 from looper_cookbook.message_formatters.models import message_formatter
+from looper_cookbook.recipes import RecipeHelp, show_progress, tied_groups
 from looper_cookbook.recipes.code_rl import tasks
 from looper_cookbook.sandboxes.base import Sandbox
 from looper_cookbook.sandboxes.docker import DockerSandbox
@@ -107,7 +108,9 @@ def show(report: train_rl.StepReport) -> None:
     shown = [
         f"{name} {report.metrics[name]:.3f}" for name in SHOWN_METRICS if name in report.metrics
     ]
-    print(f"step {report.step}: {', '.join(shown)}")
+    if report.result is not None:
+        shown.append(f"lr {report.result.lr:.3g}")
+    print(f"step {report.step}: {', '.join(shown)}{tied_groups(report.metrics)}")
 
 
 async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
@@ -175,7 +178,6 @@ async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
             timeout_s=20 * 60,
         )
 
-        # 5. The loop: an optimizer step per batch, and a printed line per report.
         loop_config = train_rl.Config(
             params=SamplingParams(max_tokens=args.max_turn_tokens, temperature=1.0),
             group_size=args.group_size,
@@ -193,7 +195,6 @@ async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
             on_step=show,
         )
 
-        # 6. The checkpoint, saved and then waited for until it is uploaded.
         name = args.checkpoint or f"code-rl-{uuid4().hex[:8]}"
         saved = await (await training_client.save_state(name)).result(timeout_s=300)
         ready = await service.wait_checkpoint(saved.id, timeout_s=15 * 60)
@@ -202,15 +203,20 @@ async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
 
 
 def arguments() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="RL on DeepCoder's programming problems.")
-    parser.add_argument("--url", default=DEFAULT_BASE_URL)
+    parser = argparse.ArgumentParser(
+        formatter_class=RecipeHelp,
+        description="RL on DeepCoder's programming problems.",
+    )
+    parser.add_argument("--url", default=DEFAULT_BASE_URL, help="Looper API URL")
     parser.add_argument(
         "--project",
         default=os.environ.get("LOOPER_PROJECT", "my-first-project"),
-        help="the project to save into: $LOOPER_PROJECT, or my-first-project if it is unset",
+        help="Looper project for this run (set with LOOPER_PROJECT)",
     )
-    parser.add_argument("--model", default="Qwen/Qwen3.5-9B")
-    parser.add_argument("--tokenizer", help="the tokenizer's name or directory; the model's")
+    parser.add_argument("--model", default="Qwen/Qwen3.5-9B", help="base model")
+    parser.add_argument(
+        "--tokenizer", help="tokenizer name or directory (uses the model’s tokenizer if omitted)"
+    )
     parser.add_argument("--thinking", action="store_true", help="let the model reason first")
     parser.add_argument(
         "--problems", type=int, help="train problems read of each subset; all, downloaded whole"
@@ -218,15 +224,24 @@ def arguments() -> argparse.ArgumentParser:
     parser.add_argument(
         "--eval-problems", type=int, default=64, help="held-out problems of each subset; 0 for none"
     )
-    parser.add_argument("--eval-every", type=int, help="steps between held-out measurements")
+    parser.add_argument(
+        "--eval-every",
+        type=int,
+        help="steps between evaluations (by default, only before and after training)",
+    )
     parser.add_argument("--save-every", type=int, help="steps between saves of the run's state")
     parser.add_argument("--max-tests", type=int, default=32, help="tests a problem keeps")
     parser.add_argument("--public-tests", type=int, default=2, help="tests check_solution runs")
     parser.add_argument("--timeout-s", type=float, default=6.0, help="a solution's time on a test")
-    parser.add_argument("--sandbox", choices=("docker", "local"), default="docker")
+    parser.add_argument(
+        "--sandbox",
+        choices=("docker", "local"),
+        default="docker",
+        help="where to run generated code",
+    )
     parser.add_argument("--image", default="python:3.12-slim", help="the Docker sandboxes' image")
     parser.add_argument("--memory-mb", type=int, default=1024, help="a Docker sandbox's memory")
-    parser.add_argument("--lora-rank", type=int, default=32)
+    parser.add_argument("--lora-rank", type=int, default=32, help="rank of the LoRA adapters")
     parser.add_argument("--full", action="store_true", help="train every parameter instead")
     parser.add_argument("--max-turns", type=int, default=2, help="an attempt's turns")
     parser.add_argument(
@@ -242,7 +257,7 @@ def arguments() -> argparse.ArgumentParser:
         help="an attempt's token budget, over its prompt, turns and tool replies: "
         "Qwen3.5-9B's RL sampler holds 8,192",
     )
-    parser.add_argument("--steps", type=int, default=100, help="optimizer steps")
+    parser.add_argument("--steps", type=int, default=100, help="final optimizer step")
     parser.add_argument("--batch-size", type=int, default=16, help="problems per step")
     parser.add_argument("--group-size", type=int, default=8, help="attempts per problem")
     parser.add_argument(
@@ -252,10 +267,16 @@ def arguments() -> argparse.ArgumentParser:
         help="turns the sampler runs at once: one Qwen3.5-9B GPU's 192 by default",
     )
     parser.add_argument("--seed", type=int, default=0, help="fixes each pass's order")
-    parser.add_argument("--learning-rate", type=float, help="the run's rate")
+    parser.add_argument(
+        "--learning-rate",
+        type=float,
+        help=f"initial learning rate (LoRA {LEARNING_RATES['lora']:g}, "
+        f"full training {LEARNING_RATES['full']:g})",
+    )
     parser.add_argument("--checkpoint", help="the checkpoint's name; code-rl-… by default")
     return parser
 
 
 if __name__ == "__main__":
+    show_progress()
     asyncio.run(main(arguments().parse_args()))

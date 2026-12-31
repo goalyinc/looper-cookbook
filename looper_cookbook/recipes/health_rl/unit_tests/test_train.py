@@ -1,10 +1,14 @@
 """The recipe's own parts that need no server: which prompts fit an episode,
-the line a report prints as, the missing-key check, and its flags
+the line a report prints as, the missing-key check, its flags, and what
+``sample`` asks a sampler, with the session faked
 (looper_cookbook/recipes/health_rl/train.py)."""
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import UTC, datetime
+from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -12,7 +16,19 @@ from looper_cookbook import train_rl
 from looper_cookbook.message_formatters.qwen3_5 import Qwen3_5MessageFormatter
 from looper_cookbook.message_formatters.unit_tests import tokenizers
 from looper_cookbook.recipes.health_rl import tasks, train
-from looper_sdk import CheckpointState, Lora, ModelSpec, StateCheckpoint, Version
+from looper_sdk import (
+    CheckpointState,
+    CreationTimeout,
+    FinishReason,
+    Lora,
+    ModelSpec,
+    SamplerConfig,
+    SampleResult,
+    SampleSequence,
+    ServiceClient,
+    StateCheckpoint,
+    Version,
+)
 
 FORMATTER = Qwen3_5MessageFormatter(tokenizers.qwen(), enable_thinking=True)
 RUBRIC = [{"criterion": "Asks whether the ankle was injured", "points": 6}]
@@ -40,6 +56,20 @@ def test_a_report_prints_as_its_step_and_the_shown_metrics_it_holds(
     )
 
 
+def test_zero_groups_warns_even_without_a_save(capsys: pytest.CaptureFixture[str]) -> None:
+    train.show(
+        train_rl.StepReport(
+            step=2,
+            result=None,
+            version=None,
+            metrics={"groups_trained": 0, "groups_dropped_tied": 8},
+        )
+    )
+    output = capsys.readouterr().out
+    assert "Warning: all answers to each question tied at step 2" in output
+    assert "cut off" in output and "judge" in output
+
+
 def test_a_step_that_saved_prints_the_name_resume_from_takes(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -63,14 +93,22 @@ def test_a_step_that_saved_prints_the_name_resume_from_takes(
     train.show(report)
     assert capsys.readouterr().out == (
         "step 100: reward 0.500\n"
-        "saved 'run-1-step-100': --resume-from run-1-step-100 continues the run from step 100\n"
+        "Saved step 100. Once the checkpoint is ready, resume with "
+        "--resume-from run-1-step-100 and set --steps above 100.\n"
     )
+
+    train.show(report, notebook_target=120)
+    output = capsys.readouterr().out
+    assert "RESUME_FROM = 'run-1-step-100'\nSTEPS = 120" in output
+    assert "ready_to_use" in output and "--resume-from" not in output
+    train.show(report, notebook_target=100)
+    assert "STEPS = 100" not in capsys.readouterr().out
 
 
 def test_a_missing_key_stops_the_recipe_before_it_starts(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("TRAINING_JUDGE_API_KEY", raising=False)
     monkeypatch.setenv("BENCHMARK_JUDGE_API_KEY", "sk-test")
-    with pytest.raises(SystemExit, match="set TRAINING_JUDGE_API_KEY first"):
+    with pytest.raises(SystemExit, match="Set TRAINING_JUDGE_API_KEY"):
         train.require_keys("TRAINING_JUDGE_API_KEY", "BENCHMARK_JUDGE_API_KEY")
     # A server without a key, and no HealthBench checks, need none.
     train.require_keys(None, None)
@@ -104,6 +142,7 @@ def test_the_defaults_are_a_qwen_9b_lora_on_gpt_oss_for_500_steps() -> None:
     assert (args.max_turn_tokens, args.max_episode_tokens) == (12288, 14336)
     assert args.expected_attempt_tokens == 7500
     assert args.concurrency == 256
+    assert args.startup_timeout_minutes == 60
     assert (args.penalty_buffer, args.penalty_factor) == (4096, 0.5)
     assert (args.eval_conversations, args.eval_every, args.save_every) == (500, None, 100)
     assert args.data is None
@@ -117,3 +156,190 @@ def test_a_judge_without_a_key_is_none() -> None:
         ).training_judge_key_env
         is None
     )
+
+
+@pytest.mark.parametrize("minutes", ["0", "-1", "1.5"])
+def test_startup_timeout_requires_positive_whole_minutes(minutes: str) -> None:
+    with pytest.raises(SystemExit):
+        train.parse(
+            [
+                "--training-judge-url",
+                "https://judge.example/v1",
+                "--startup-timeout-minutes",
+                minutes,
+            ]
+        )
+
+
+async def test_each_client_gets_the_full_startup_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    args = train.parse(
+        [
+            "--training-judge-url",
+            "https://judge.example/v1",
+            "--training-judge-key-env",
+            "none",
+            "--eval-conversations",
+            "0",
+            "--startup-timeout-minutes",
+            "90",
+        ]
+    )
+    prompt = tasks.prompt({"prompt": "Is a swollen ankle serious?", "rubric": RUBRIC})
+    monkeypatch.setattr(tasks, "load", lambda _: [prompt])
+    monkeypatch.setattr(train.AutoTokenizer, "from_pretrained", lambda _: tokenizers.qwen())
+    session = AsyncMock()
+    monkeypatch.setattr(ServiceClient.Config, "build", AsyncMock(return_value=session))
+    create_trainer = session.create_training_client
+    create_sampler = create_trainer.return_value.create_sampling_client
+    create_sampler.side_effect = CreationTimeout(key="test", session_id="session", run_id="sampler")
+    with pytest.raises(CreationTimeout):
+        await train.main(args)
+    assert create_trainer.await_args.kwargs["timeout_s"] == 90 * 60
+    assert create_sampler.await_args.kwargs["timeout_s"] == 90 * 60
+
+
+def test_help_shows_the_target_and_model_defaults() -> None:
+    help_text = " ".join(train.arguments().format_help().split())
+    assert "(default: 500)" in help_text.split("--steps STEPS")[-1].split("--batch-size")[0]
+    assert "(default: Qwen/Qwen3.5-9B)" in help_text
+    assert "(default: None)" not in help_text
+    assert "LoRA 4e-05, full training 1e-06" in help_text
+    assert "--eval-conversations 0" in help_text
+
+
+async def test_invalid_looper_key_stops_before_loading_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LOOPER_API_KEY", "invalid key")
+    args = train.parse(
+        [
+            "--training-judge-url",
+            "https://judge.example/v1",
+            "--training-judge-key-env",
+            "none",
+            "--eval-conversations",
+            "0",
+            "--tokenizer",
+            "/missing/tokenizer",
+        ]
+    )
+    with pytest.raises(ValueError, match="LOOPER_API_KEY"):
+        await train.main(args)
+
+
+def test_missing_evaluation_key_explains_how_to_skip_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JUDGE", "test")
+    monkeypatch.delenv("GRADER", raising=False)
+    with pytest.raises(SystemExit, match="GRADER.*--eval-conversations 0"):
+        train.require_keys("JUDGE", "GRADER")
+    train.require_keys("JUDGE", None)
+
+
+@pytest.mark.parametrize(("flag", "value"), [("--steps", "0"), ("--eval-conversations", "-1")])
+async def test_invalid_trial_stops_before_asking_for_keys(flag: str, value: str) -> None:
+    args = train.parse(["--training-judge-url", "https://judge.example/v1", flag, value])
+    with pytest.raises(SystemExit, match=flag):
+        await train.main(args)
+
+
+@pytest.mark.parametrize("key", ["‘secret’", "secret\u200b", "se'cret", "sec ret", "secret\n"])
+def test_judge_key_errors_are_private(key, monkeypatch):
+    monkeypatch.setenv("JUDGE", key)
+    with pytest.raises(SystemExit, match="without quotes") as error:
+        train.require_keys("JUDGE", None)
+    assert key not in str(error.value)
+
+
+def test_partial_ties_use_the_retained_groups():
+    assert train.tied_groups({"groups": 13, "groups_trained": 6, "groups_dropped_tied": 2}) == (
+        ", tied groups 7/13 (54%)"
+    )
+
+
+QUESTION = "My ankle has been swollen for a week. Should I worry?"
+
+
+@dataclasses.dataclass
+class _Session:
+    """A session whose one sampler answers every request with ``reply``'s tokens."""
+
+    reply: str
+    created: SamplerConfig | None = None
+    asked: tuple[Any, Any] | None = None
+    stopped: bool = False
+
+    async def __aenter__(self) -> _Session:
+        return self
+
+    async def __aexit__(self, *error: object) -> None:
+        return None
+
+    async def create_sampling_client(self, config: SamplerConfig, *, timeout_s: float) -> _Session:
+        self.created = config
+        return self
+
+    async def sample(self, prompt: Any, *, params: Any) -> _Session:
+        self.asked = (prompt, params)
+        return self
+
+    async def result(self, *, timeout_s: float) -> SampleResult:
+        tokens = tokenizers.qwen()(self.reply)["input_ids"]
+        sequence = SampleSequence(
+            token_ids=tokens, logprobs=[0.0] * len(tokens), finish_reason=FinishReason.STOP
+        )
+        return SampleResult(sequences=[sequence], model="Qwen/Qwen3.5-9B", checkpoint_name="saved")
+
+    async def stop(self) -> None:
+        self.stopped = True
+
+
+def _session(monkeypatch: pytest.MonkeyPatch, reply: str) -> _Session:
+    session = _Session(reply)
+
+    async def build(config: ServiceClient.Config) -> _Session:
+        return session
+
+    monkeypatch.setattr(ServiceClient.Config, "build", build)
+    monkeypatch.setattr(train.AutoTokenizer, "from_pretrained", lambda name: tokenizers.qwen())
+    return session
+
+
+async def test_sample_asks_the_checkpoint_as_the_recipe_trains_a_prompt(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    session = _session(monkeypatch, "Likely a sprain.\n</think>\n\nSee a doctor.<|im_end|>")
+    await train.sample("https://looper.invalid", "dev", "Qwen/Qwen3.5-9B", "saved", QUESTION)
+    prompt = FORMATTER.build_generation_prompt([{"role": "user", "content": QUESTION}])
+    assert session.created == SamplerConfig(
+        checkpoint_name="saved", max_seq_len=14336, max_concurrent_sequences=1
+    )
+    assert session.asked is not None
+    asked, params = session.asked
+    assert list(asked) == list(prompt)
+    assert params.max_tokens == 12288
+    assert params.stop_token_ids == FORMATTER.stop_token_ids
+    assert session.stopped
+    printed = capsys.readouterr().out
+    assert QUESTION in printed
+    assert printed.rstrip().endswith("See a doctor.")
+    assert "Likely a sprain." not in printed
+
+
+async def test_sample_says_when_the_reply_ended_inside_its_reasoning(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    session = _session(monkeypatch, "The ankle could be")
+    await train.sample("https://looper.invalid", "dev", "Qwen/Qwen3.5-9B", "saved", QUESTION)
+    assert session.stopped
+    assert (
+        "No answer: the reply ended while the model was still reasoning" in capsys.readouterr().out
+    )
+
+
+async def test_sample_refuses_a_question_that_leaves_no_room_before_it_starts_a_sampler(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = _session(monkeypatch, "unused")
+    with pytest.raises(ValueError, match="Shorten the question"):
+        await train.sample("https://looper.invalid", "dev", "Qwen/Qwen3.5-9B", "saved", "a" * 15000)
+    assert session.created is None

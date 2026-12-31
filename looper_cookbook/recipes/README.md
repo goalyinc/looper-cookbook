@@ -9,6 +9,12 @@ The training recipes pass the planned final optimizer step as `expected_steps`
 when creating the run. SFT uses epochs times the
 number of batches. RL uses `--steps`. The loops still control when to stop.
 
+Each script, recipe notebook and tutorial calls `show_progress()`, from this package,
+before it starts a trainer or a sampler: the SDK logs its startup progress
+on the `looper_sdk.progress` logger, which Python hides by default, and the
+call prints it. A program that configures its own logging leaves the call
+out and enables INFO on that logger.
+
 None has a gate yet. `rl_basic.py` measures held-out problems before and
 after it trains.
 
@@ -23,7 +29,7 @@ LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.sft_basic
 LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.sft_basic --data my.jsonl --epochs 2
 LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.rl_basic --steps 20
 LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.code_rl.train --problems 32 --eval-problems 16 --steps 4 --batch-size 8
-TRAINING_JUDGE_API_KEY=… LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.health_rl.train --training-judge-url https://your-provider.example/v1 --prompts 64 --steps 4 --batch-size 8 --eval-conversations 0
+TRAINING_JUDGE_API_KEY=… LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.health_rl.train --training-judge-url https://your-provider.example/v1 --prompts 64 --steps 4 --batch-size 8 --concurrency 64 --eval-conversations 0
 LOOPER_API_KEY=sk-… python -m looper_cookbook.recipes.sampling_basic --checkpoint sft-basic-1a2b3c4d
 ```
 
