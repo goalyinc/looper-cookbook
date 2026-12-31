@@ -12,7 +12,9 @@ import logging
 import os
 import pathlib
 import re
+import sys
 from collections.abc import Iterator
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -179,6 +181,20 @@ def test_a_tutorial_takes_the_key_from_its_placeholder(path: pathlib.Path) -> No
     assert source.count("api_key=API_KEY") == sessions
     sessions += scripts
     assert notebooks.parameters(cells).get("API_KEY") == ("YOUR_API_KEY" if sessions else None)
+
+
+async def test_health_colab_reads_the_judge_url_before_prompting_for_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def secret(name: str) -> str:
+        assert name == "TRAINING_JUDGE_URL"
+        return "https://judge.invalid:0/v1"
+
+    colab = ModuleType("google.colab")
+    monkeypatch.setattr(colab, "userdata", SimpleNamespace(get=secret), raising=False)
+    monkeypatch.setitem(sys.modules, "google.colab", colab)
+    with pytest.raises(ValueError, match="TRAINING_JUDGE_URL.*port"):
+        await notebooks.run(notebooks.RECIPES / "health_rl.ipynb", {})
 
 
 @pytest.mark.parametrize("port", ["bad", "0", "65536", ""])
