@@ -53,7 +53,7 @@ For the command line, set these environment variables.
 - **A key for the training judge** in `TRAINING_JUDGE_API_KEY`, from any provider that serves gpt-oss-120B.
 - **Only for evaluation**, set `BENCHMARK_JUDGE_API_KEY` to the grader’s key. The default grader uses OpenAI.
 
-The recipe checks the judge keys you need. The Looper SDK checks your Looper key for paste errors before connecting. If Looper refuses the session, the recipe stops before downloading data. It requests GPUs after preparing the data.
+The recipe checks the judge keys you need, then asks each judge one short question: a judge that refuses its key, URL or model stops the recipe before it downloads data or requests GPUs. The Looper SDK checks your Looper key for paste errors before connecting. If Looper refuses the session, the recipe stops before downloading data. It requests GPUs after preparing the data.
 
 For a first run, choose **Open in Colab Notebook** at the top of this page.
 Enter your judge provider’s base URL and model ID, then review the settings.

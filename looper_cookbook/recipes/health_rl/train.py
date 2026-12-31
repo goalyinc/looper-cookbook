@@ -7,7 +7,9 @@ the cookbook's RL loop. The recipe's page is ``README.md``.
    ``--training-judge-url``, any provider that serves it, and, for the HealthBench checks,
    GPT-4.1 by default, the official setup's grader (``--benchmark-judge-*``
    picks another). The recipe stops at once if a judge's key is
-   missing from the environment. Looper checks spending when the session
+   missing from the environment, then asks each judge one short question:
+   a judge that refuses its key, URL or model stops the recipe before it
+   downloads data or requests GPUs. Looper checks spending when the session
    opens, before the recipe downloads data.
 2. **The tasks.** RubricHub's medical prompts, or ``--data`` (``tasks.py``).
    An attempt is an ``AgentSession`` of one turn, with thinking on, scored
@@ -60,6 +62,7 @@ from collections.abc import Mapping, Sequence
 from functools import partial
 from uuid import uuid4
 
+import httpx
 from transformers import AutoTokenizer
 
 from looper_cookbook import train_rl, train_rl_async
@@ -70,7 +73,11 @@ from looper_cookbook.message_formatters.base import MessageFormatter
 from looper_cookbook.message_formatters.models import message_formatter
 from looper_cookbook.recipes import RecipeHelp, show_progress, tied_groups
 from looper_cookbook.recipes.health_rl import healthbench, tasks
-from looper_cookbook.verifiers.llm_judge.base import JUDGE_REQUEST_METRICS, JudgeClient
+from looper_cookbook.verifiers.llm_judge.base import (
+    JUDGE_REQUEST_METRICS,
+    JudgeClient,
+    JudgeError,
+)
 from looper_sdk import (
     DEFAULT_BASE_URL,
     AdamW,
@@ -191,6 +198,27 @@ def require_keys(training: str | None, benchmark: str | None) -> None:
                 )
 
 
+async def check_judge(
+    judge: JudgeClient.Config, *, transport: httpx.AsyncBaseTransport | None = None
+) -> None:
+    """Ask the judge one short question, with the settings the run's requests use.
+
+    Raises:
+        JudgeError: The API refused the request, as it does for a wrong key,
+            URL or model. A failure that may pass later, such as a timeout or
+            a rate limit, raises nothing: the run's own retries handle those.
+    """
+    once = dataclasses.replace(judge, max_attempts=1, timeout_s=min(judge.timeout_s, 60.0))
+    question = [{"role": "user", "content": "Reply with OK."}]
+    try:
+        await JudgeClient(once, transport=transport).ask(question, str)
+    except JudgeError as error:
+        if error.retryable:
+            return
+        error.add_note("No data was downloaded and no GPUs were requested.")
+        raise
+
+
 def prepare_data(
     args: argparse.Namespace,
     training_judge: JudgeClient.Config,
@@ -292,6 +320,10 @@ async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[trai
     )
     longest = max(args.max_episode_tokens, args.eval_max_episode_tokens if checking else 0)
     config = ServiceClient.Config(base_url=args.url, project=args.project, display_name="health-rl")
+    print("Checking your judge URL, model and key…", flush=True)
+    await check_judge(training_judge)
+    if checking:
+        await check_judge(benchmark_judge)
     print("Checking your Looper key and available credits…", flush=True)
     try:
         service = await config.build()

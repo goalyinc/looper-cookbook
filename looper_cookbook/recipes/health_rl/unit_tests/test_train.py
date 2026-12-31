@@ -1,5 +1,6 @@
 """The recipe's own parts that need no server: which prompts fit an episode,
-the line a report prints as, the missing-key check, its flags, and what
+the line a report prints as, the missing-key check, the question it asks a
+judge before it starts, its flags, and what
 ``sample`` asks a sampler, with the session faked
 (looper_cookbook/recipes/health_rl/train.py)."""
 
@@ -11,12 +12,14 @@ from typing import Any
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
+import httpx
 import pytest
 
 from looper_cookbook import train_rl
 from looper_cookbook.message_formatters.qwen3_5 import Qwen3_5MessageFormatter
 from looper_cookbook.message_formatters.unit_tests import tokenizers
 from looper_cookbook.recipes.health_rl import tasks, train
+from looper_cookbook.verifiers.llm_judge.base import JudgeClient, JudgeError
 from looper_cookbook.verifiers.llm_judge.unit_tests.judge_api import judge_counts
 from looper_sdk import (
     CheckpointState,
@@ -219,6 +222,7 @@ async def test_each_client_gets_the_full_startup_timeout(monkeypatch: pytest.Mon
     prompt = tasks.prompt({"prompt": "Is a swollen ankle serious?", "rubric": RUBRIC})
     monkeypatch.setattr(tasks, "load", lambda _: [prompt])
     monkeypatch.setattr(train.AutoTokenizer, "from_pretrained", lambda _: tokenizers.qwen())
+    monkeypatch.setattr(train, "check_judge", AsyncMock())
     session = AsyncMock()
     monkeypatch.setattr(ServiceClient.Config, "build", AsyncMock(return_value=session))
     create_trainer = session.create_training_client
@@ -243,6 +247,7 @@ async def test_invalid_looper_key_stops_before_loading_data(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("LOOPER_API_KEY", "invalid key")
+    monkeypatch.setattr(train, "check_judge", AsyncMock())
     args = train.parse(
         [
             "--training-judge-url",
@@ -257,6 +262,76 @@ async def test_invalid_looper_key_stops_before_loading_data(
     )
     with pytest.raises(ValueError, match="LOOPER_API_KEY"):
         await train.main(args)
+
+
+def _judge(reply: httpx.Response | httpx.TransportError) -> tuple[Any, list[httpx.Request]]:
+    """A judge API that gives every request ``reply``, and the requests it got."""
+    requests: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if isinstance(reply, httpx.TransportError):
+            raise reply
+        return reply
+
+    return httpx.MockTransport(answer), requests
+
+
+JUDGE = JudgeClient.Config(
+    model="judge", base_url="https://judge.example/v1", api_key_env=None, max_attempts=12
+)
+
+
+async def test_a_judge_that_refuses_its_key_stops_the_check_after_one_request() -> None:
+    refusal = httpx.Response(401, json={"error": {"message": "Missing Authentication header"}})
+    transport, requests = _judge(refusal)
+    with pytest.raises(JudgeError, match="HTTP 401") as raised:
+        await train.check_judge(JUDGE, transport=transport)
+    assert raised.value.__notes__ == ["No data was downloaded and no GPUs were requested."]
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]}),
+        httpx.Response(200, json={"choices": [{"message": {"content": None}}]}),
+        httpx.Response(429),
+        httpx.Response(503),
+        httpx.ConnectTimeout("slow"),
+    ],
+    ids=["answers", "answers nothing", "rate limit", "outage", "timeout"],
+)
+async def test_the_check_passes_a_judge_that_answers_or_may_answer_later(
+    reply: httpx.Response | httpx.TransportError,
+) -> None:
+    transport, requests = _judge(reply)
+    await train.check_judge(JUDGE, transport=transport)
+    assert len(requests) == 1
+
+
+async def test_a_refused_judge_stops_the_recipe_before_it_opens_a_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    args = train.parse(
+        [
+            "--training-judge-url",
+            "https://judge.example/v1",
+            "--training-judge-key-env",
+            "none",
+            "--eval-conversations",
+            "0",
+        ]
+    )
+    refused = JudgeError("the judge's API refused the request with HTTP 401", retryable=False)
+    check = AsyncMock(side_effect=refused)
+    monkeypatch.setattr(train, "check_judge", check)
+    build = AsyncMock()
+    monkeypatch.setattr(ServiceClient.Config, "build", build)
+    with pytest.raises(JudgeError, match="HTTP 401"):
+        await train.main(args)
+    assert [call.args[0].model for call in check.await_args_list] == ["openai/gpt-oss-120b"]
+    build.assert_not_awaited()
 
 
 def test_missing_evaluation_key_explains_how_to_skip_it(monkeypatch: pytest.MonkeyPatch) -> None:

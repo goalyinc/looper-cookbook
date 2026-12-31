@@ -16,6 +16,7 @@ import sys
 from collections.abc import Iterator
 from types import ModuleType, SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -187,6 +188,7 @@ async def test_health_trial_leaves_looper_key_errors_to_the_sdk(
     monkeypatch.setattr(
         getpass, "getpass", lambda label: "bad key" if "Looper" in label else "judge"
     )
+    monkeypatch.setattr(train, "check_judge", AsyncMock())
     with pytest.raises(ValueError, match="LOOPER_API_KEY") as error:
         await notebooks.run(
             notebooks.RECIPES / "health_rl.ipynb",
