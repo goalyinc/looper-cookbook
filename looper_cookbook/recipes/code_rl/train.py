@@ -56,6 +56,7 @@ from looper_cookbook.message_formatters.base import MessageFormatter
 from looper_cookbook.message_formatters.models import message_formatter
 from looper_cookbook.recipes import RecipeHelp, show_progress, tied_groups
 from looper_cookbook.recipes.code_rl import tasks
+from looper_cookbook.recipes.recovery import Recovery
 from looper_cookbook.sandboxes.base import Sandbox
 from looper_cookbook.sandboxes.docker import DockerSandbox
 from looper_cookbook.sandboxes.local import LocalSandbox
@@ -168,6 +169,8 @@ async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
     )
     config = ServiceClient.Config(base_url=args.url, project=args.project, display_name="code-rl")
     async with await config.build() as service:
+        recovery = Recovery(service=service, resume_from=args.resume_from)
+        training = await recovery.prepare(training, steps=args.steps)
         print("starting the run and its sampler; each can take minutes")
         training_client = await service.create_training_client(
             training, expected_steps=args.steps, timeout_s=20 * 60
@@ -258,6 +261,7 @@ def arguments() -> argparse.ArgumentParser:
         "Qwen3.5-9B's RL sampler holds 8,192",
     )
     parser.add_argument("--steps", type=int, default=100, help="final optimizer step")
+    parser.add_argument("--resume-from", help="ready state checkpoint name in this project")
     parser.add_argument("--batch-size", type=int, default=16, help="problems per step")
     parser.add_argument("--group-size", type=int, default=8, help="attempts per problem")
     parser.add_argument(

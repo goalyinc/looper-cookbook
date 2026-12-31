@@ -45,6 +45,12 @@ from `looper_cookbook.message_formatters.models`. `sft_basic.py` and
 `--model meta-models/Muse-Glimmer-30B`. `--thinking` turns a Qwen model's
 thinking mode on; Muse Glimmer has no such mode.
 
+### Recovering a notebook run
+
+To resume, set `RESUME_FROM` to a ready training checkpoint in the same project.
+Keep your model, data, seed, batch size, learning rate and target. Code RL and
+Health RL also accept `--resume-from NAME` on the command line.
+
 | File | What it does |
 |---|---|
 | `sft_basic.py` | An SFT job from its data to its checkpoint. The model's message formatter makes one datum per assistant turn, written as the model's own chat template writes it, and `looper_cookbook.train_sft` trains them, a step per batch of `--batch-size` over `--epochs` passes, submitting ahead and decaying its rate. Its data is GSM8K's train split, or with `--data` a JSONL file of conversations. A LoRA of `--lora-rank` 32 by default, every parameter with `--full` |
@@ -52,6 +58,7 @@ thinking mode on; Muse Glimmer has no such mode.
 | [code_rl/](code_rl/README.md) | RL on DeepCoder's programming problems: `python -m looper_cookbook.recipes.code_rl.train`. `tasks.py` reads the dataset's four subsets as tasks: an `AgentSession` of two turns over a `CodingEnvironment`, whose `check_solution` runs a problem's first two tests, and a `CodeTestsVerifier` that scores the final program on every test the problem keeps. Programs run in Docker sandboxes on the machine that runs the recipe. It measures DeepCoder's test subsets before and after |
 | [health_rl/](health_rl/README.md) | RL on RubricHub's medical prompts, each graded against its own rubric: `python -m looper_cookbook.recipes.health_rl.train --training-judge-url https://your-provider.example/v1`. `tasks.py` reads the prompts, or `--data`, as one-turn tasks scored by `health_train_reward`, a self-talk check in front of the rubric, both graded by gpt-oss-120B over an API. `healthbench.py` draws the HealthBench conversations it checks, graded by GPT-4.1. It trains with DAPO's loss and overlong penalty |
 | `sampling_basic.py` | A standalone sampler of Qwen3.5-9B's base, of Qwen3.8-27B's with `--model`, or of a checkpoint in the project with `--checkpoint NAME`: every question, a grade-school math problem as `sft_basic.py`'s default data is, sent at once for `--n` completions, each prompted through the model's message formatter with thinking off, as `sft_basic.py` trains. The results are printed as they all arrive, with each request's token counts and the sampler's totals, then the sampler is stopped |
+| `recovery.py` | `Recovery`, what a recipe does to resume: it checks that the save a run resumes from is ready and has steps left to train, and prepares the new run's training configuration |
 
 ## The default data
 

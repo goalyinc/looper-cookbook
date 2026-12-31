@@ -2,7 +2,7 @@
 
 import pytest
 
-from looper_cookbook._steps import require_remaining_steps
+from looper_cookbook.recipes._steps import require_remaining_steps
 
 
 @pytest.mark.parametrize("target", [15, 63])

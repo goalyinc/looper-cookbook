@@ -54,7 +54,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import dataclasses
 import os
 from collections.abc import Sequence
 from functools import partial
@@ -63,7 +62,6 @@ from uuid import uuid4
 from transformers import AutoTokenizer
 
 from looper_cookbook import train_rl, train_rl_async
-from looper_cookbook._steps import require_remaining_steps
 from looper_cookbook.algorithms.length_penalty import LengthPenalty
 from looper_cookbook.datasets.tasks import TaskDataset
 from looper_cookbook.episode_sessions.agent_session import AgentSession
@@ -71,6 +69,7 @@ from looper_cookbook.message_formatters.base import MessageFormatter
 from looper_cookbook.message_formatters.models import message_formatter
 from looper_cookbook.recipes import RecipeHelp, show_progress, tied_groups
 from looper_cookbook.recipes.health_rl import healthbench, tasks
+from looper_cookbook.recipes.recovery import Recovery
 from looper_cookbook.verifiers.llm_judge.base import JudgeClient
 from looper_sdk import (
     DEFAULT_BASE_URL,
@@ -82,7 +81,6 @@ from looper_sdk import (
     SamplingParams,
     ServiceClient,
     SpendRefused,
-    StateCheckpoint,
     TrainingConfig,
     Unauthenticated,
 )
@@ -261,12 +259,9 @@ async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[trai
         error.add_note(f"Check that LOOPER_API_KEY is a valid API key for {args.url}.")
         raise
     async with service:
-        if args.resume_from is not None:
-            saved = await service.get_checkpoint_by_name(args.resume_from)
-            if not isinstance(saved, StateCheckpoint):
-                raise SystemExit(f"{args.resume_from!r} holds weights alone: resume from a save")
-            require_remaining_steps(saved.version.step, args.steps)
-            training = dataclasses.replace(training, model=None, init_checkpoint_id=saved.id)
+        recovery = Recovery(service=service, resume_from=args.resume_from)
+        training = await recovery.prepare(training, steps=args.steps)
+        if args.resume_from:
             source = "--learning-rate" if args.learning_rate is not None else "the recipe default"
             print(f"Learning rate from {source}. Use the same rate as your original run.")
         print(
