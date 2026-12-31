@@ -95,7 +95,12 @@ For the same four-step trial from a terminal, replace the example URL with your 
 python -m looper_cookbook.recipes.health_rl.train --training-judge-url https://your-provider.example/v1 --prompts 64 --steps 4 --batch-size 8 --concurrency 64 --eval-conversations 0
 ```
 
-Use periodic saves for longer runs. Wait until a checkpoint is ready before resuming.
+If the training loop fails after a completed step, the recipe tries to save progress
+before closing the session. Keep the runtime connected. If no new step
+completed, fix the judge issue and retry with the same settings. For longer
+runs, periodic saves (every 100 steps by default) also protect against
+disconnects. If a save cannot be confirmed, check **Checkpoints** for the
+latest ready save in the same project.
 
 For example, after step 2, repeat the command with `--resume-from` and
 its name. Keep `--steps 4` to finish the two remaining steps. If no checkpoint

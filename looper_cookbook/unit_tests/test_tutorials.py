@@ -43,6 +43,32 @@ def test_the_tutorials_and_recipes_are_found() -> None:
     assert TUTORIALS and RECIPES
 
 
+@pytest.mark.parametrize("path", RECIPES, ids=lambda path: path.stem)
+def test_recipe_recovery_is_enabled_and_starts_fresh(path: pathlib.Path) -> None:
+    cells = notebooks.read(path)
+    assert notebooks.parameters(cells)["RESUME_FROM"] is None
+    code = "\n".join(c.source for c in cells if c.kind == "code")
+    calls = [
+        (n.func.attr, n.keywords)
+        for n in ast.walk(
+            ast.parse("\n".join(line for line in code.splitlines() if not line.startswith("%")))
+        )
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+    ]
+    if path.stem in ("health_rl", "code_rl"):
+        assert "--resume-from" in code
+        assert any(
+            name == "main"
+            and any(
+                arg.arg == "notebook" and ast.literal_eval(arg.value) is True for arg in keywords
+            )
+            for name, keywords in calls
+        )
+    else:
+        assert any(name == "prepare" for name, _ in calls)
+        assert any(name == "save_on_error" for name, _ in calls)
+
+
 def test_a_recipe_notebook_is_named_by_its_recipe() -> None:
     names = {path.name for path in RECIPES}
     assert names == {
@@ -220,7 +246,7 @@ async def test_health_trial_prompts_only_for_needed_keys_and_restores_the_enviro
     assert ("Resuming repeats the paid baseline" in output) == bool(conversations)
     assert "api.looper.goaly.ai" not in output
     assert "trial-secret" not in output
-    assert "Saves at the end." in output
+    assert "If training stops with an error, it tries to save completed steps." in output
     assert "save every" not in output.lower()
     assert ("HealthBench: off" in output) == (conversations == 0)
     assert os.environ["LOOPER_API_KEY"] == "original"

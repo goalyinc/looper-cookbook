@@ -44,6 +44,7 @@ import asyncio
 import os
 import sys
 from collections.abc import Sequence
+from functools import partial
 from uuid import uuid4
 
 from transformers import AutoTokenizer
@@ -54,7 +55,7 @@ from looper_cookbook.environments.coding import TOOLS
 from looper_cookbook.episode_sessions.agent_session import AgentSession
 from looper_cookbook.message_formatters.base import MessageFormatter
 from looper_cookbook.message_formatters.models import message_formatter
-from looper_cookbook.recipes import RecipeHelp, show_progress, tied_groups
+from looper_cookbook.recipes import RecipeHelp, show_progress, show_resume, tied_groups
 from looper_cookbook.recipes.code_rl import tasks
 from looper_cookbook.recipes.recovery import Recovery
 from looper_cookbook.sandboxes.base import Sandbox
@@ -114,7 +115,7 @@ def show(report: train_rl.StepReport) -> None:
     print(f"step {report.step}: {', '.join(shown)}{tied_groups(report.metrics)}")
 
 
-async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
+async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[train_rl.StepReport]:
     """Runs the recipe, and returns the loop's reports."""
     tokenizer = AutoTokenizer.from_pretrained(args.tokenizer or args.model)
     formatter = message_formatter(args.model, tokenizer, enable_thinking=args.thinking)
@@ -187,16 +188,18 @@ async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
             eval_every=args.eval_every,
             save_every=args.save_every,
         )
-        reports = await train_rl.train(
-            training_client,
-            sampling_client,
-            dataset,
-            loop_config,
-            formatter=formatter,
-            steps=args.steps,
-            eval_tasks=held_out,
-            on_step=show,
-        )
+        hint = partial(show_resume, steps=args.steps, notebook=notebook)
+        async with recovery.save_on_error(training_client, on_saved=hint):
+            reports = await train_rl.train(
+                training_client,
+                sampling_client,
+                dataset,
+                loop_config,
+                formatter=formatter,
+                steps=args.steps,
+                eval_tasks=held_out,
+                on_step=show,
+            )
 
         name = args.checkpoint or f"code-rl-{uuid4().hex[:8]}"
         saved = await (await training_client.save_state(name)).result(timeout_s=300)

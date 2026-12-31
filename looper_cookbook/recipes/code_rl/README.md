@@ -65,7 +65,7 @@ python -m looper_cookbook.recipes.code_rl.train --problems 32 --eval-problems 16
 | `--model` | `Qwen/Qwen3.5-9B` | The model to train, as a LoRA with the rank set by `--lora-rank` (32 by default). `--full` trains every parameter instead. |
 | `--problems` | all | How many training problems to read from each subset. With a number, the problems are streamed. Without one, every training subset is downloaded in full, about 5.4 GB of files. |
 | `--eval-problems` | 64 | How many held-out problems to use from each test subset. 0 measures nothing. |
-| `--resume-from` | none | A ready state checkpoint in the same project. Keep the same settings and choose a target above the saved step. |
+| `--resume-from` | none | A ready state checkpoint in the same project. If training fails after a completed step, wait for the save, then rerun with the printed name and the same settings. |
 | `--steps`, `--batch-size`, `--group-size` | 100, 16, 8 | The final optimizer step, problems per step, and attempts per problem. |
 | `--max-turns` | 2 | The most turns in an attempt. |
 | `--max-turn-tokens` | 2048 | The token limit for one turn, which is the most tokens the sampler returns for it. |

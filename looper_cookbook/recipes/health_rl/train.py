@@ -34,7 +34,7 @@ the cookbook's RL loop. The recipe's page is ``README.md``.
    and graded while the trainer trains: with none ahead, the trainer
    would wait for every step's grading.
    The run's state is saved every ``--save-every`` steps, and each save is
-   printed.
+   printed. If the judge fails, the recipe tries to save completed updates.
    ``--resume-from`` starts a new run at the saved step with the saved state.
 6. **The checkpoint.** The recipe saves one and waits until it is uploaded.
 
@@ -67,7 +67,7 @@ from looper_cookbook.datasets.tasks import TaskDataset
 from looper_cookbook.episode_sessions.agent_session import AgentSession
 from looper_cookbook.message_formatters.base import MessageFormatter
 from looper_cookbook.message_formatters.models import message_formatter
-from looper_cookbook.recipes import RecipeHelp, show_progress, tied_groups
+from looper_cookbook.recipes import RecipeHelp, show_progress, show_resume, tied_groups
 from looper_cookbook.recipes.health_rl import healthbench, tasks
 from looper_cookbook.recipes.recovery import Recovery
 from looper_cookbook.verifiers.llm_judge.base import JudgeClient
@@ -315,16 +315,18 @@ async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[trai
             save_every=args.save_every,
             max_policy_lag=args.max_policy_lag,
         )
-        reports = await train_rl_async.train(
-            training_client,
-            sampling_client,
-            dataset,
-            loop_config,
-            formatter=formatter,
-            steps=args.steps,
-            eval_tasks=held_out,
-            on_step=partial(show, notebook_target=args.steps if notebook else None),
-        )
+        hint = partial(show_resume, steps=args.steps, notebook=notebook)
+        async with recovery.save_on_error(training_client, on_saved=hint):
+            reports = await train_rl_async.train(
+                training_client,
+                sampling_client,
+                dataset,
+                loop_config,
+                formatter=formatter,
+                steps=args.steps,
+                eval_tasks=held_out,
+                on_step=partial(show, notebook_target=args.steps if notebook else None),
+            )
 
         name = args.checkpoint or f"health-rl-{uuid4().hex[:8]}"
         if not any(report.metrics.get("groups_trained", 0) > 0 for report in reports):
