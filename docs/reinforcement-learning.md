@@ -297,7 +297,7 @@ If you give `eval_tasks`, the first report is a **baseline**, which is the model
 The loop doesn't check sizes for you. If something doesn't fit, Looper refuses it with an error. Set three sizes when you create the run and the sampler:
 
 - **The run's `max_seq_len`** must fit the longest attempt, which is your tasks' `max_episode_tokens`.
-- **The run's `tokens_per_step`** must fit a whole step, which is the batch size, times `group_size`, times the longest attempt.
+- **The run's `tokens_per_step`** is a typical step's tokens: the batch size, times `group_size`, times an average attempt. A step longer than `tokens_per_step` still trains.
 - **The sampler's `max_concurrent_sequences`** is how many turns it writes at once. Each step sends the batch size times `group_size` requests at once. Any beyond the sampler's limit wait in its queue.
 
 ## What the loop leaves to you

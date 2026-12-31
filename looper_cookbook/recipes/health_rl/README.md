@@ -68,10 +68,12 @@ prints how to resume from the last save, just above the error.
 
 The recipe asks two judge models, each over a chat-completions API.
 
-| Judge | Model | What it grades | Default API | Key |
-|---|---|---|---|---|
-| Training | gpt-oss-120B (`openai/gpt-oss-120b`), temperature 1.0 | The self-talk check and the rubric, for every training attempt | Any provider that serves the model | `TRAINING_JUDGE_API_KEY` |
-| HealthBench | GPT-4.1 (`gpt-4.1-2025-04-14`), simple-evals' settings | The HealthBench checks | OpenAI by default, or another grader's API | `BENCHMARK_JUDGE_API_KEY` |
+| Judge | Model | What it grades | Default API | Key | Cost |
+|---|---|---|---|---|---|
+| Training | gpt-oss-120B (`openai/gpt-oss-120b`), temperature 1.0 | The self-talk check and the rubric, for every training attempt | Any provider that serves the model | `TRAINING_JUDGE_API_KEY` | On OpenRouter, about $0.45 per step at the defaults (32 questions, 8 answers each), or about $225 for 500 steps |
+| HealthBench | GPT-4.1 (`gpt-4.1-2025-04-14`), simple-evals' settings | The HealthBench checks | OpenAI by default, or another grader's API | `BENCHMARK_JUDGE_API_KEY` | About $25 per check of 500 conversations, or about $50 for a run's two checks |
+
+At the defaults, 500 steps with both checks cost about $275 in judge fees.
 
 You can swap out either judge for another model behind a chat-completions API, but that changes what your scores compare with.
 
