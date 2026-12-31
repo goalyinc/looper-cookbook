@@ -315,3 +315,14 @@ async def test_record_writes_nothing_when_a_cell_fails(tmp_path: pathlib.Path) -
     with pytest.raises(RuntimeError, match="the service refused"):
         await notebooks.record(path, {})
     assert path.read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize("path", RECIPES, ids=lambda path: path.stem)
+def test_recipes_use_the_configured_endpoint_and_can_sample_a_saved_run(path):
+    cells = notebooks.read(path)
+    assert notebooks.parameters(cells)["BASE_URL"] == "https://api.looper.goaly.ai"
+    source = "\n".join(cell.source for cell in cells if cell.kind == "code")
+    if path.stem in {"code_rl", "health_rl"}:
+        assert '"--url", BASE_URL' in source
+    assert source.count("base_url=BASE_URL") == source.count("ServiceClient.Config(")
+    assert "CHECKPOINT_TO_TRY" in source
