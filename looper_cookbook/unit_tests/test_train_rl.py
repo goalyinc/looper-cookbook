@@ -14,6 +14,7 @@ from looper_cookbook.algorithms.length_penalty import LengthPenalty
 from looper_cookbook.episode_sessions.base import Episode, StopReason, Turn
 from looper_cookbook.message_formatters.qwen3_5 import Qwen3_5MessageFormatter
 from looper_cookbook.message_formatters.unit_tests import tokenizers
+from looper_cookbook.verifiers.llm_judge.unit_tests.judge_api import judge_counts
 from looper_sdk import Dapo, Datum, FinishReason, SampleSequence, SamplingParams, Version
 
 RUN = "run-1"
@@ -132,6 +133,14 @@ def test_a_step_reports_its_episodes_means_and_the_groups_that_train() -> None:
         "groups": 2.0,
         "groups_trained": 1.0,
     }
+
+
+def test_a_step_averages_judge_counts_only_over_episodes_that_report_them() -> None:
+    first_try = dataclasses.replace(episode(1.0), metrics=judge_counts(1))
+    retried = dataclasses.replace(episode(0.5), metrics=judge_counts(3, 2, http_429=1, http_5xx=1))
+    metrics = train_rl.step_metrics([[first_try, retried, episode(0.0)]])
+    expected = judge_counts(2, 1, http_429=0.5, http_5xx=0.5)
+    assert {name: metrics[name] for name in expected} == expected
 
 
 # An episode's one turn is 2 tokens: one past where this penalty starts, so -0.25.

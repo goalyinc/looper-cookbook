@@ -19,8 +19,9 @@ self-correction notes, remarks about which language to answer in, or
 sections repeated as drafts. A reply that does scores 0. The rubric is
 graded at the same time as the check, so a reply waits for the slower of
 the two judge calls rather than both in turn; when the check fails, the
-rubric's call is cancelled and its result, if it came, is dropped. A
-rubric judge checks
+rubric's call is cancelled and its result, if it came, is dropped.
+Request counts include both checks on a pass and exclude the dropped
+rubric's requests on rejection. A rubric judge checks
 whether each criterion is met somewhere in the reply, not what surrounds
 it, so without the gate a reply that ends in the model's own planning
 notes, or mixes in other languages, can still meet every criterion, and RL
@@ -42,13 +43,14 @@ import asyncio
 import dataclasses
 import json
 import re
+from collections import Counter
 from collections.abc import Sequence
 
 from looper_cookbook.environments.base import Environment
 from looper_cookbook.message_formatters.base import Message
 from looper_cookbook.verifiers.base import Score, Verifier, last_reply
 from looper_cookbook.verifiers.llm_judge import rubrics
-from looper_cookbook.verifiers.llm_judge.base import JudgeClient, LLMJudge
+from looper_cookbook.verifiers.llm_judge.base import JUDGE_REQUEST_METRICS, JudgeClient, LLMJudge
 from looper_cookbook.verifiers.llm_judge.rubrics import RubricItem
 
 __all__ = [
@@ -353,6 +355,7 @@ class SelfTalkGate(Verifier):
 
     async def verify(self, messages: Sequence[Message], environment: Environment | None) -> Score:
         response = f"<response>\n{last_reply(messages)}\n</response>"
+        counts: Counter[str] = Counter()
         # Started beside the check, so a reply waits for the slower call, not both in turn.
         then = asyncio.ensure_future(self._then.verify(messages, environment))
         try:
@@ -362,16 +365,23 @@ class SelfTalkGate(Verifier):
                     {"role": "user", "content": response},
                 ],
                 self_talk_verdict,
+                counts=counts,
             )
         except BaseException:
             await _dropped(then)
             raise
-        if not passed:
+        if passed:
+            score = await then
+        else:
             # A failed check scores 0 whatever the rubric says, even if its call failed.
             await _dropped(then)
-            return Score(reward=0.0, metrics={"self_talk": 1.0})
-        score = await then
-        return Score(reward=score.reward, metrics={**score.metrics, "self_talk": 0.0})
+            score = Score(reward=0.0)
+        totals = {
+            name: counts[name] + score.metrics.get(name, 0.0) for name in JUDGE_REQUEST_METRICS
+        }
+        return Score(
+            reward=score.reward, metrics={**score.metrics, "self_talk": float(not passed), **totals}
+        )
 
 
 async def _dropped(task: asyncio.Future[Score]) -> None:

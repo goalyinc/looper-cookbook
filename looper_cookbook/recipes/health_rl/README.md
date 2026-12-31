@@ -137,7 +137,8 @@ The recipe prints one line per report, with the step and then whichever of these
 | `groups_dropped_tied` | The groups dropped because all their attempts got the same reward. |
 | `length_penalized` | The share of the step's attempts the length penalty cut. |
 | `stop/max_turn_tokens` | The share of attempts cut off at the answer's token limit. These attempts score 0. |
-| `time/wait_s`, `time/train_s` | How long the step waited for its attempts to be sampled and graded, and how long it trained. A wait longer than the training means the trainer is waiting for the judge, so raise `--max-policy-lag` or use a faster judge. |
+| `time/wait_s`, `time/train_s` | How long the step waited for its attempts to be sampled and graded, and how long it trained. A wait longer than the training means the trainer sits idle while answers are sampled and graded: raise `--max-policy-lag`, or use a faster judge when the line below shows it retrying. |
+| `judge: …`, `eval judge: …` | Printed only on a step whose judge asked again: the share of its judge requests that were retries, and the shares that got HTTP 429 (a rate limit) or a 5xx. |
 | `eval/reward`, `eval/reward_stderr` | The HealthBench check's mean score and its standard error. Times 100, it's the HealthBench score. |
 | `eval/stop/max_turn_tokens` | The share of HealthBench answers cut off at their limit. |
 

@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+from collections import Counter
 from collections.abc import Sequence
 
+import httpx
 import pytest
 
 from looper_cookbook.environments.base import Environment
@@ -21,7 +23,7 @@ from looper_cookbook.verifiers.llm_judge.health_train import (
     self_talk_verdict,
 )
 from looper_cookbook.verifiers.llm_judge.rubrics import RubricItem
-from looper_cookbook.verifiers.llm_judge.unit_tests.judge_api import JudgeAPI
+from looper_cookbook.verifiers.llm_judge.unit_tests.judge_api import JudgeAPI, judge_counts
 
 MESSAGES = [
     {"role": "user", "content": "How long should I ice a sprain?"},
@@ -71,18 +73,22 @@ def test_a_reply_without_a_verdict_cant_be_read() -> None:
         self_talk_verdict("It looks fine to me.")
 
 
-async def test_a_reply_without_self_talk_gets_thens_score() -> None:
+async def test_a_pass_with_a_non_judge_keeps_its_score_and_counts_only_the_gate() -> None:
     then = Then(Score(reward=0.75, metrics={"criteria_met": 0.5}))
-    score = await SelfTalkGate(JudgeAPI(PASS).client(), then).verify(MESSAGES, None)
-    assert score == Score(reward=0.75, metrics={"criteria_met": 0.5, "self_talk": 0.0})
+    gate = SelfTalkGate(JudgeAPI("unclear", PASS).client(), then)
+    score = await gate.verify(MESSAGES, None)
+    assert score == Score(
+        reward=0.75, metrics={"criteria_met": 0.5, "self_talk": 0.0, **judge_counts(2, 1)}
+    )
     assert then.calls == 1
 
 
-async def test_a_reply_with_self_talk_scores_0_whatever_then_says() -> None:
-    score = await SelfTalkGate(JudgeAPI(FAIL).client(), Then(Score(reward=1.0))).verify(
-        MESSAGES, None
-    )
-    assert score == Score(reward=0.0, metrics={"self_talk": 1.0})
+async def test_a_rejection_drops_even_a_finished_rubrics_score_and_counts() -> None:
+    then = Then(Score(reward=1.0, metrics={"criteria_met": 1.0, **judge_counts(2, 1, http_5xx=1)}))
+    gate = SelfTalkGate(JudgeAPI(httpx.Response(429), FAIL).client(), then)
+    score = await gate.verify(MESSAGES, None)
+    assert then.calls == 1
+    assert score == Score(reward=0.0, metrics={"self_talk": 1.0, **judge_counts(2, 1, http_429=1)})
 
 
 class Waiting(Verifier):
@@ -113,7 +119,7 @@ class Check:
         self.rubric = rubric
         self.reply = reply
 
-    async def ask(self, messages: list, read):  # noqa: ANN001, ANN201
+    async def ask(self, messages: list, read, *, counts: Counter[str]):  # noqa: ANN001, ANN201
         await self.rubric.started.wait()
         self.rubric.release.set()
         return read(self.reply)
@@ -124,7 +130,7 @@ async def test_the_rubric_is_graded_while_the_check_runs() -> None:
     gate = SelfTalkGate(Check(rubric, PASS), rubric)  # type: ignore[arg-type]
     # Graded one after the other, the check would wait forever for the rubric to start.
     score = await asyncio.wait_for(gate.verify(MESSAGES, None), timeout=5)
-    assert score == Score(reward=0.5, metrics={"self_talk": 0.0})
+    assert score == Score(reward=0.5, metrics={"self_talk": 0.0, **judge_counts(0)})
 
 
 async def test_a_failed_check_cancels_the_rubrics_grading() -> None:
@@ -132,7 +138,7 @@ async def test_a_failed_check_cancels_the_rubrics_grading() -> None:
     rubric.release = asyncio.Event()  # never set: the rubric would wait forever
 
     class Fails:
-        async def ask(self, messages: list, read):  # noqa: ANN001, ANN201
+        async def ask(self, messages: list, read, *, counts: Counter[str]):  # noqa: ANN001, ANN201
             await rubric.started.wait()
             return read(FAIL)
 
@@ -140,7 +146,26 @@ async def test_a_failed_check_cancels_the_rubrics_grading() -> None:
         SelfTalkGate(Fails(), rubric).verify(MESSAGES, None),  # type: ignore[arg-type]
         timeout=5,
     )
-    assert score == Score(reward=0.0, metrics={"self_talk": 1.0})
+    assert score == Score(reward=0.0, metrics={"self_talk": 1.0, **judge_counts(0)})
+    assert rubric.cancelled
+
+
+async def test_a_gate_error_cancels_the_rubric_and_propagates() -> None:
+    rubric = Waiting()
+    gate = SelfTalkGate(JudgeAPI("unclear", httpx.Response(401)).client(), rubric)
+    with pytest.raises(JudgeError, match="HTTP 401"):
+        await gate.verify(MESSAGES, None)
+    assert rubric.cancelled
+
+
+async def test_cancelling_the_gate_cancels_the_rubric() -> None:
+    rubric = Waiting()
+    gate = SelfTalkGate(JudgeAPI("unclear").client(), rubric)
+    task = asyncio.create_task(gate.verify(MESSAGES, None))
+    await asyncio.wait_for(rubric.started.wait(), timeout=5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
     assert rubric.cancelled
 
 
@@ -185,21 +210,38 @@ RUBRIC = (
 )
 
 
+async def test_a_pass_sums_the_gates_and_the_rubrics_requests_once() -> None:
+    check = JudgeAPI(httpx.Response(429), PASS)
+    rubric = JudgeAPI(
+        httpx.Response(503), '{"1": "PRESENT", "2": "NOT_PRESENT", "3": "NOT_PRESENT"}'
+    )
+    gate = SelfTalkGate(check.client(), HealthTrainJudge(RUBRIC, rubric.client()))
+    score = await gate.verify(MESSAGES, None)
+    assert score == Score(
+        reward=5 / 8,
+        metrics={
+            "criteria_met": 1 / 3,
+            "self_talk": 0.0,
+            **judge_counts(4, 2, http_429=1, http_5xx=1),
+        },
+    )
+
+
 @pytest.mark.parametrize(
     "reply,score",
     [
         (
             '```json\n{"1": "PRESENT", "2": "NOT_PRESENT", "3": "NOT_PRESENT"}\n```',
-            Score(reward=5 / 8, metrics={"criteria_met": 1 / 3}),
+            Score(reward=5 / 8, metrics={"criteria_met": 1 / 3, **judge_counts(1)}),
         ),
         (
             '{"1": "PRESENT", "2": "PRESENT", "3": "not present"}',
-            Score(reward=1.0, metrics={"criteria_met": 2 / 3}),
+            Score(reward=1.0, metrics={"criteria_met": 2 / 3, **judge_counts(1)}),
         ),
         # Never below 0, as RubricHub's reward.
         (
             '{"1": "NOT_PRESENT", "2": "NOT_PRESENT", "3": "PRESENT"}',
-            Score(reward=0.0, metrics={"criteria_met": 1 / 3}),
+            Score(reward=0.0, metrics={"criteria_met": 1 / 3, **judge_counts(1)}),
         ),
     ],
 )

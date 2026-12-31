@@ -16,6 +16,7 @@ from looper_cookbook import train_rl
 from looper_cookbook.message_formatters.qwen3_5 import Qwen3_5MessageFormatter
 from looper_cookbook.message_formatters.unit_tests import tokenizers
 from looper_cookbook.recipes.health_rl import tasks, train
+from looper_cookbook.verifiers.llm_judge.unit_tests.judge_api import judge_counts
 from looper_sdk import (
     CheckpointState,
     CreationTimeout,
@@ -53,6 +54,34 @@ def test_a_report_prints_as_its_step_and_the_shown_metrics_it_holds(
     assert capsys.readouterr().out == (
         "step 0: eval/reward 0.437, eval/reward_stderr 0.010\n"
         "step 1: reward 0.500, groups_trained 31.000, length_penalized 0.050\n"
+    )
+
+
+TRAIN_COUNTS = judge_counts(2.0, 0.2, http_429=0.17, http_5xx=0.03)
+EVAL_COUNTS = {
+    f"eval/{name}": value for name, value in judge_counts(10.0, 0.02, http_429=0.02).items()
+}
+TRAIN_CLAUSE = ", judge: 10.0% of requests were retries (8.5% got HTTP 429, 1.5% HTTP 5xx)"
+EVAL_CLAUSE = ", eval judge: 0.2% of requests were retries (0.2% got HTTP 429, 0.0% HTTP 5xx)"
+
+
+@pytest.mark.parametrize(
+    "counts,clause",
+    [
+        pytest.param(judge_counts(2), "", id="no-retries"),
+        pytest.param(judge_counts(0, 1), "", id="no-requests"),
+        pytest.param(TRAIN_COUNTS, TRAIN_CLAUSE, id="training"),
+        pytest.param(EVAL_COUNTS, EVAL_CLAUSE, id="evaluation"),
+        pytest.param({**TRAIN_COUNTS, **EVAL_COUNTS}, TRAIN_CLAUSE + EVAL_CLAUSE, id="both"),
+    ],
+)
+def test_judge_shares_follow_tied_groups_only_for_judges_that_retried(
+    counts: dict[str, float], clause: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    metrics = {"reward": 0.5, "groups": 4.0, "groups_trained": 3.0, **counts}
+    train.show(train_rl.StepReport(step=1, result=None, version=None, metrics=metrics))
+    assert capsys.readouterr().out == (
+        f"step 1: reward 0.500, groups_trained 3.000, tied groups 1/4 (25%){clause}\n"
     )
 
 

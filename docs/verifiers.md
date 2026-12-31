@@ -226,9 +226,27 @@ A few more things are worth knowing before you use it.
 
 - **The judge's API bills you.** Each answer takes two requests, so a step of 256 answers sends 512. A hosted API's rate limit can slow a step down, and the verifier waits and tries again when the API asks it to.
 - **Any chat-completions API that serves the judge works.** Set `base_url`, `model` and `api_key_env`, and use `None` for `api_key_env` if your server has no key. We recommend gpt-oss-120B, because RubricHub's authors trained with it, so your rewards compare with theirs.
-- **A judge that can't answer stops the run.** If the judge's API fails, or its reply has no verdict, the verifier asks again, up to `max_attempts` times. After that it raises `JudgeError`, which ends the training run, so a judge outage shows up at once. It never makes up a score the judge didn't give.
+- **A judge that can't answer stops the run.** If the judge's API fails, or its reply has no verdict, the verifier asks again, up to `max_attempts` times. After that it raises `JudgeError`, which ends the training run, so a judge outage shows up at once. It never makes up a score the judge didn't give. When the question that failed was asked more than once, the error carries a note with how many requests it made.
 - **The judge sees only the answer,** never the model's reasoning.
 - **The rubric stays in the verifier,** so the model never sees it.
+
+#### Judge request counts
+
+A judge adds four counts to its score's metrics, so you can see how often the judge's API made it ask again. They are 0 for an answer graded without a retry.
+
+| Metric | What it counts, for one graded answer |
+|---|---|
+| `judge/requests` | Requests started: each question's first one and its retries |
+| `judge/retries` | Requests started after a question's first |
+| `judge/http_429` | Replies with HTTP status 429, a rate limit |
+| `judge/http_5xx` | Replies with HTTP status 500 to 599 |
+
+An answer the self-talk check rejects counts that check's requests alone, not the rubric's. In a step's report each count is its mean over the answers that were graded, under the same name, and an evaluation's is under `eval/`. Divide one by `judge/requests` for its share of the requests:
+
+```python
+requests = report.metrics["judge/requests"]
+print(f"{report.metrics['judge/http_429'] / requests:.1%} of judge requests got HTTP 429")
+```
 
 ## A verifier of your own
 

@@ -55,7 +55,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from functools import partial
 from uuid import uuid4
 
@@ -70,7 +70,7 @@ from looper_cookbook.message_formatters.models import message_formatter
 from looper_cookbook.recipes import RecipeHelp, show_progress, show_resume, tied_groups
 from looper_cookbook.recipes.health_rl import healthbench, tasks
 from looper_cookbook.recipes.recovery import Recovery
-from looper_cookbook.verifiers.llm_judge.base import JudgeClient
+from looper_cookbook.verifiers.llm_judge.base import JUDGE_REQUEST_METRICS, JudgeClient
 from looper_sdk import (
     DEFAULT_BASE_URL,
     AdamW,
@@ -114,9 +114,24 @@ def fitting(
     ]
 
 
+def _judge_retries(metrics: Mapping[str, float], prefix: str) -> str:
+    """Request shares for a judge that retried, from means over the same episodes."""
+    requests, retries, http_429, http_5xx = (
+        metrics.get(prefix + name, 0.0) for name in JUDGE_REQUEST_METRICS
+    )
+    if not (requests > 0 and retries > 0):
+        return ""
+    judge = "eval judge" if prefix else "judge"
+    return (
+        f", {judge}: {retries / requests:.1%} of requests were retries "
+        f"({http_429 / requests:.1%} got HTTP 429, {http_5xx / requests:.1%} HTTP 5xx)"
+    )
+
+
 def show(report: train_rl.StepReport, *, notebook_target: int | None = None) -> None:
     """Prints a report as one line: its step, then each of ``SHOWN_METRICS``
-    it holds. The first line, of the step the run starts at, is the
+    it holds, with request shares for each judge that retried.
+    The first line, of the step the run starts at, is the
     HealthBench check before any training. ``eval/reward`` times 100 is the
     check's HealthBench score. A step that saved the run's state adds a line
     naming the save. Pass the notebook's final step to show cell settings
@@ -126,7 +141,10 @@ def show(report: train_rl.StepReport, *, notebook_target: int | None = None) -> 
     ]
     if report.result is not None:
         shown.append(f"lr {report.result.lr:.3g}")
-    print(f"step {report.step}: {', '.join(shown)}{tied_groups(report.metrics)}")
+    print(
+        f"step {report.step}: {', '.join(shown)}{tied_groups(report.metrics)}"
+        f"{_judge_retries(report.metrics, '')}{_judge_retries(report.metrics, 'eval/')}"
+    )
     if report.metrics.get("groups_trained") == 0:
         print(
             f"Warning: all answers to each question tied at step {report.step}. "

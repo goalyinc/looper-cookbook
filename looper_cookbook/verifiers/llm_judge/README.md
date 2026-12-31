@@ -65,9 +65,29 @@ grader = HealthEvalJudge.Config.from_example(
 )
 ```
 
+## Judge request counts
+
+Every `LLMJudge` adds four counts to its score's metrics, and a subclass does
+nothing to get them. They cover all of one verification's questions, and are 0
+when nothing was asked again.
+
+| Metric | What it counts |
+|---|---|
+| `judge/requests` | Requests started: each question's first one and its retries |
+| `judge/retries` | Requests started after a question's first |
+| `judge/http_429` | Replies with HTTP status 429, a rate limit |
+| `judge/http_5xx` | Replies with HTTP status 500 to 599 |
+
+`SelfTalkGate` adds its own requests to the second verifier's when the reply
+passes. When it rejects the reply it drops the second check, and counts its own
+requests alone.
+
+A grading that fails has no score. When its failed question was asked more than
+once, the `JudgeError` carries a note with how many requests it made.
+
 | File | What it holds |
 |---|---|
-| `base.py` | `LLMJudge`, the base of a verifier that asks a judge model: a subclass says what to ask (`questions`), how a reply becomes a verdict (`read`) and how the verdicts become the score (`score`). `JudgeClient` asks, and asks again after a failure that may pass or a reply `read` can't use. `JudgeError` when no attempt succeeds |
+| `base.py` | `LLMJudge`, the base of a verifier that asks a judge model: a subclass says what to ask (`questions`), how a reply becomes a verdict (`read`) and how the verdicts become the score (`score`). `JudgeClient` asks, and asks again after a failure that may pass or a reply `read` can't use. `JudgeError` when no attempt succeeds. `JUDGE_REQUEST_METRICS` names the request counts |
 | `rubrics.py` | `RubricItem`, one criterion and its points. `rubric` makes a rubric from data, and `points_met` scores it: the points met over the positive points |
 | `health_eval.py` | `HealthEvalJudge`: the health recipe's evaluation. HealthBench, graded as openai/simple-evals grades it, one judge question per criterion. The reward isn't clipped |
 | `health_train.py` | The health recipe's training reward, `health_train_reward`: `SelfTalkGate`, which scores 0 for a reply where the model talks to itself, in front of `HealthTrainJudge`, which grades the rubric in one judge call, as RubricHub's RL reward does. Never below 0 |

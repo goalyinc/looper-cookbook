@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import httpx
 import pytest
 
 from looper_cookbook.verifiers.base import Score
@@ -9,7 +10,7 @@ from looper_cookbook.verifiers.llm_judge import base as llm_judge
 from looper_cookbook.verifiers.llm_judge.base import JudgeClient, JudgeError
 from looper_cookbook.verifiers.llm_judge.health_eval import HealthEvalJudge
 from looper_cookbook.verifiers.llm_judge.rubrics import RubricItem
-from looper_cookbook.verifiers.llm_judge.unit_tests.judge_api import JudgeAPI
+from looper_cookbook.verifiers.llm_judge.unit_tests.judge_api import JudgeAPI, judge_counts
 
 JUDGE = JudgeClient.Config(model="judge", api_key_env=None)
 RUBRIC = (
@@ -44,17 +45,37 @@ def judged(api: JudgeAPI, rubric=RUBRIC) -> HealthEvalJudge:
 @pytest.mark.parametrize(
     "replies,score",
     [
-        ((MET, MET, NOT_MET), Score(reward=1.0, metrics={"criteria_met": 2 / 3})),
-        ((MET, NOT_MET, NOT_MET), Score(reward=5 / 8, metrics={"criteria_met": 1 / 3})),
+        (
+            (MET, MET, NOT_MET),
+            Score(reward=1.0, metrics={"criteria_met": 2 / 3, **judge_counts(3)}),
+        ),
+        (
+            (MET, NOT_MET, NOT_MET),
+            Score(reward=5 / 8, metrics={"criteria_met": 1 / 3, **judge_counts(3)}),
+        ),
         # A criterion with negative points that is met takes its points away,
         # and the reward isn't clipped.
-        ((NOT_MET, NOT_MET, MET), Score(reward=-4 / 8, metrics={"criteria_met": 1 / 3})),
+        (
+            (NOT_MET, NOT_MET, MET),
+            Score(reward=-4 / 8, metrics={"criteria_met": 1 / 3, **judge_counts(3)}),
+        ),
     ],
 )
 async def test_the_reward_is_the_points_met_over_the_positive_points(
     replies: tuple[str, ...], score: Score
 ) -> None:
     assert await judged(JudgeAPI(*replies)).verify(MESSAGES, None) == score
+
+
+async def test_requests_and_retries_sum_across_criteria() -> None:
+    api = JudgeAPI(httpx.Response(429), MET, NOT_MET, "unclear", MET)
+    score = await judged(api).verify(MESSAGES, None)
+    assert score == Score(
+        reward=1 / 8, metrics={"criteria_met": 2 / 3, **judge_counts(5, 2, http_429=1)}
+    )
+    first, retry, second, third, last = api.bodies
+    assert first == retry and third == last
+    assert len({body["messages"][1]["content"] for body in (first, second, third)}) == 3
 
 
 async def test_each_criterion_is_one_question_about_the_conversation() -> None:

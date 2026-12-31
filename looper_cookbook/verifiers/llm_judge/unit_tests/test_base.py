@@ -4,6 +4,7 @@ questions asked together, and stopped together."""
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from collections.abc import Sequence
 
 import httpx
@@ -13,7 +14,7 @@ from looper_cookbook.message_formatters.base import Message
 from looper_cookbook.verifiers.base import Score
 from looper_cookbook.verifiers.llm_judge import base as llm_judge
 from looper_cookbook.verifiers.llm_judge.base import JudgeClient, JudgeError, LLMJudge
-from looper_cookbook.verifiers.llm_judge.unit_tests.judge_api import JudgeAPI
+from looper_cookbook.verifiers.llm_judge.unit_tests.judge_api import JudgeAPI, judge_counts
 
 BACKOFF = llm_judge._backoff
 QUESTION = [{"role": "user", "content": "Is 7 prime? Say yes or no."}]
@@ -83,6 +84,35 @@ async def test_a_failure_that_may_pass_is_asked_again(first: str | httpx.Respons
     assert len(api.requests) == 2
 
 
+async def test_ask_adds_each_send_and_error_status_to_the_callers_counter() -> None:
+    api = JudgeAPI(httpx.Response(429), httpx.Response(503), "yes")
+    counts: Counter[str] = Counter()
+    assert await api.client().ask(QUESTION, yes_or_no, counts=counts) is True
+    assert dict(counts) == judge_counts(3, 2, http_429=1, http_5xx=1)
+
+
+async def test_a_retry_cancelled_during_backoff_is_not_a_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleeping = asyncio.Event()
+
+    def backoff(attempt: int, last: JudgeError) -> float:
+        sleeping.set()
+        return 60.0
+
+    monkeypatch.setattr(llm_judge, "_backoff", backoff)
+    api = JudgeAPI(httpx.Response(429), "yes")
+    counts: Counter[str] = Counter()
+    task = asyncio.create_task(api.client().ask(QUESTION, yes_or_no, counts=counts))
+    await asyncio.wait_for(sleeping.wait(), timeout=5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError) as raised:
+        await task
+    assert not hasattr(raised.value, "__notes__")
+    assert len(api.requests) == 1
+    assert counts == Counter(judge_counts(1, http_429=1))
+
+
 async def test_after_its_last_attempt_the_judge_raises() -> None:
     api = JudgeAPI("Probably.")
     with pytest.raises(JudgeError, match="could not be read: not yes or no") as raised:
@@ -96,7 +126,20 @@ async def test_a_refused_request_is_not_asked_again() -> None:
     with pytest.raises(JudgeError, match="refused the request with HTTP 401") as raised:
         await api.client().ask(QUESTION, yes_or_no)
     assert not raised.value.retryable
+    assert not hasattr(raised.value, "__notes__")
     assert len(api.requests) == 1
+
+
+async def test_a_refusal_after_a_retry_notes_both_requests() -> None:
+    api = JudgeAPI(httpx.Response(503), httpx.Response(401))
+    with pytest.raises(JudgeError, match="refused the request with HTTP 401") as raised:
+        await api.client().ask(QUESTION, yes_or_no)
+    assert not raised.value.retryable
+    assert raised.value.retry_after_s is None
+    assert raised.value.__notes__ == [
+        "The judge gave no usable verdict after 2 requests (1 retry)."
+    ]
+    assert len(api.requests) == 2
 
 
 async def test_billing_refusal_points_to_the_judge_provider() -> None:
@@ -113,6 +156,9 @@ async def test_rate_limit_keeps_retry_advice_and_surfaces_quota() -> None:
     with pytest.raises(JudgeError, match="HTTP 429.*rate limits and quota") as raised:
         await api.client(max_attempts=3).ask(QUESTION, yes_or_no)
     assert raised.value.retryable and raised.value.retry_after_s == 30
+    assert raised.value.__notes__ == [
+        "The judge gave no usable verdict after 3 requests (2 retries)."
+    ]
     assert len(api.requests) == 3
 
 
@@ -149,12 +195,77 @@ class Primes(LLMJudge):
         return Score(reward=sum(verdicts) / len(verdicts))
 
 
+async def test_a_first_try_verdict_reports_one_request_and_three_zeros() -> None:
+    score = await Primes([2], JudgeAPI("yes").client()).verify([], None)
+    assert score == Score(reward=1.0, metrics=judge_counts(1))
+    assert all(isinstance(value, float) for value in score.metrics.values())
+
+
+@pytest.mark.parametrize(
+    "first", [httpx.ReadTimeout("timeout"), httpx.Response(200, json={"choices": []}), "Maybe"]
+)
+async def test_a_timeout_or_unusable_reply_counts_a_retry_without_an_http_error(
+    first: str | httpx.Response | httpx.ReadTimeout,
+) -> None:
+    score = await Primes([2], JudgeAPI(first, "yes").client()).verify([], None)
+    assert score == Score(reward=1.0, metrics=judge_counts(2, 1))
+
+
+@pytest.mark.parametrize("status, errors", [(500, 1), (599, 1), (600, 0)])
+async def test_only_statuses_in_the_500s_count_as_5xx(status: int, errors: int) -> None:
+    score = await Primes([2], JudgeAPI(httpx.Response(status), "yes").client()).verify([], None)
+    assert score.metrics == judge_counts(2, 1, http_5xx=errors)
+
+
+async def test_request_counts_override_only_their_keys_without_mutating_the_score() -> None:
+    metrics = {"accuracy": 0.75, **judge_counts(9, 8, http_429=4, http_5xx=4)}
+
+    class WithMetrics(Primes):
+        def score(self, verdicts: Sequence[bool]) -> Score:
+            return Score(reward=0.25, metrics=metrics)
+
+    score = await WithMetrics([2], JudgeAPI("yes").client()).verify([], None)
+    assert score == Score(reward=0.25, metrics={"accuracy": 0.75, **judge_counts(1)})
+    assert metrics == {"accuracy": 0.75, **judge_counts(9, 8, http_429=4, http_5xx=4)}
+
+
 async def test_a_judges_verdicts_are_scored_in_the_order_of_its_questions() -> None:
     api = JudgeAPI("yes", "no", "yes", "yes")
     judge = Primes([2, 4, 5, 7], api.client(max_concurrent_requests=1))
-    assert await judge.verify([], None) == Score(reward=0.75)
+    assert await judge.verify([], None) == Score(reward=0.75, metrics=judge_counts(4))
     asked = [body["messages"][0]["content"] for body in api.bodies]
     assert asked == ["Is 2 prime?", "Is 4 prime?", "Is 5 prime?", "Is 7 prime?"]
+
+
+async def test_concurrent_questions_keep_verdict_order_and_sum_their_requests() -> None:
+    class Ordered(Primes):
+        def score(self, verdicts: Sequence[bool]) -> Score:
+            assert verdicts == [True, False, True]
+            return super().score(verdicts)
+
+    api = JudgeAPI(httpx.Response(429), "no", httpx.Response(503), "yes", "yes")
+    score = await Ordered([2, 4, 5], api.client()).verify([], None)
+    assert score == Score(reward=2 / 3, metrics=judge_counts(5, 2, http_429=1, http_5xx=1))
+
+
+async def test_concurrent_verifications_sharing_a_client_keep_separate_counts() -> None:
+    api = JudgeAPI(httpx.Response(429), "no", "yes")
+    client = api.client()
+    prime, composite = await asyncio.gather(
+        Primes([2], client).verify([], None), Primes([4], client).verify([], None)
+    )
+    assert prime == Score(reward=1.0, metrics=judge_counts(2, 1, http_429=1))
+    assert composite == Score(reward=0.0, metrics=judge_counts(1))
+
+
+async def test_a_failed_questions_note_excludes_its_siblings_requests() -> None:
+    api = JudgeAPI(httpx.Response(503), "yes", httpx.Response(401))
+    with pytest.raises(JudgeError, match="HTTP 401") as raised:
+        await Primes([4, 5], api.client()).verify([], None)
+    assert len(api.requests) == 3
+    assert raised.value.__notes__ == [
+        "The judge gave no usable verdict after 2 requests (1 retry)."
+    ]
 
 
 async def test_when_one_question_fails_the_others_are_stopped() -> None:
