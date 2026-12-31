@@ -21,7 +21,7 @@ timeout, HTTP 429 or a 5xx, and after a reply ``read`` can't use, up to
 API's ``Retry-After`` when that is longer. Retrying here, rather than
 rerunning the episode, keeps the graded reply the one the model wrote. When
 no attempt succeeds, ``JudgeError`` is raised: a failure is never a reward.
-After a retry the error carries a note with that question's request and
+After a retry the error's message ends with that question's request and
 retry counts.
 
 **The API key is read from an environment variable,** named in the config,
@@ -234,8 +234,9 @@ class JudgeClient:
         assert last is not None
         if requests > 1:
             retries = "1 retry" if requests == 2 else f"{requests - 1} retries"
-            last.add_note(
-                f"The judge gave no usable verdict after {requests} requests ({retries})."
+            # In the message, not a note: IPython 7 doesn't display an exception's notes.
+            last.args = (
+                f"{last}\nThe judge gave no usable verdict after {requests} requests ({retries}).",
             )
         raise last
 

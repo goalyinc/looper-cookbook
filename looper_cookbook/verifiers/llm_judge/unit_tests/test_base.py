@@ -112,7 +112,7 @@ async def test_backoff_leaves_the_slot_free_and_a_cancelled_retry_uncounted(
         task.cancel()
     with pytest.raises(asyncio.CancelledError) as raised:
         await task
-    assert not hasattr(raised.value, "__notes__")
+    assert "usable verdict" not in str(raised.value)
     assert len(api.requests) == 2
     assert counts == Counter(judge_counts(1, http_429=1))
 
@@ -193,19 +193,19 @@ async def test_a_refused_request_is_not_asked_again() -> None:
     with pytest.raises(JudgeError, match="refused the request with HTTP 401") as raised:
         await api.client().ask(QUESTION, yes_or_no)
     assert not raised.value.retryable
-    assert not hasattr(raised.value, "__notes__")
+    assert "usable verdict" not in str(raised.value)
     assert len(api.requests) == 1
 
 
-async def test_a_refusal_after_a_retry_notes_both_requests() -> None:
+async def test_a_refusal_after_a_retry_counts_both_requests() -> None:
     api = JudgeAPI(httpx.Response(503), httpx.Response(401))
     with pytest.raises(JudgeError, match="refused the request with HTTP 401") as raised:
         await api.client().ask(QUESTION, yes_or_no)
     assert not raised.value.retryable
     assert raised.value.retry_after_s is None
-    assert raised.value.__notes__ == [
-        "The judge gave no usable verdict after 2 requests (1 retry)."
-    ]
+    assert str(raised.value).endswith(
+        "\nThe judge gave no usable verdict after 2 requests (1 retry)."
+    )
     assert len(api.requests) == 2
 
 
@@ -223,9 +223,9 @@ async def test_rate_limit_keeps_retry_advice_and_surfaces_quota() -> None:
     with pytest.raises(JudgeError, match="HTTP 429.*rate limits and quota") as raised:
         await api.client(max_attempts=3).ask(QUESTION, yes_or_no)
     assert raised.value.retryable and raised.value.retry_after_s == 30
-    assert raised.value.__notes__ == [
-        "The judge gave no usable verdict after 3 requests (2 retries)."
-    ]
+    assert str(raised.value).endswith(
+        "\nThe judge gave no usable verdict after 3 requests (2 retries)."
+    )
     assert len(api.requests) == 3
 
 
@@ -325,14 +325,14 @@ async def test_concurrent_verifications_sharing_a_client_keep_separate_counts() 
     assert composite == Score(reward=0.0, metrics=judge_counts(1))
 
 
-async def test_a_failed_questions_note_excludes_its_siblings_requests() -> None:
+async def test_a_failed_questions_count_excludes_its_siblings_requests() -> None:
     api = JudgeAPI(httpx.Response(503), "yes", httpx.Response(401))
     with pytest.raises(JudgeError, match="HTTP 401") as raised:
         await Primes([4, 5], api.client()).verify([], None)
     assert len(api.requests) == 3
-    assert raised.value.__notes__ == [
-        "The judge gave no usable verdict after 2 requests (1 retry)."
-    ]
+    assert str(raised.value).endswith(
+        "\nThe judge gave no usable verdict after 2 requests (1 retry)."
+    )
 
 
 async def test_when_one_question_fails_the_others_are_stopped() -> None:

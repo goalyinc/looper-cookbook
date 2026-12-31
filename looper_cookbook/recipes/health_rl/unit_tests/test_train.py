@@ -32,8 +32,10 @@ from looper_sdk import (
     SampleResult,
     SampleSequence,
     ServiceClient,
+    SpendRefused,
     StateCheckpoint,
     TrainingConfig,
+    Unauthenticated,
     Version,
 )
 
@@ -349,13 +351,56 @@ JUDGE = JudgeClient.Config(
 )
 
 
-async def test_a_judge_that_refuses_its_key_stops_the_check_after_one_request() -> None:
+async def test_a_judge_that_refuses_its_key_stops_the_check_after_one_request(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     refusal = httpx.Response(401, json={"error": {"message": "Missing Authentication header"}})
     transport, requests = _judge(refusal)
-    with pytest.raises(JudgeError, match="HTTP 401") as raised:
+    with pytest.raises(JudgeError, match="HTTP 401"):
         await train.check_judge(JUDGE, transport=transport)
-    assert raised.value.__notes__ == ["No data was downloaded and no GPUs were requested."]
+    assert capsys.readouterr().out == "No data was downloaded and no GPUs were requested.\n"
     assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("refusal", "hint"),
+    [
+        (
+            SpendRefused("the organization has no credits"),
+            "Check your organization’s balance and vouchers in Looper Billing. "
+            "No data was downloaded and no GPUs were requested.\n",
+        ),
+        (
+            Unauthenticated("the key is unknown"),
+            "Check that LOOPER_API_KEY is a valid API key for https://looper.example.\n",
+        ),
+    ],
+    ids=["spend refused", "unknown key"],
+)
+async def test_a_session_looper_refuses_prints_what_to_check_before_the_error(
+    refusal: Exception,
+    hint: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    args = train.parse(
+        [
+            "--training-judge-url",
+            "https://judge.example/v1",
+            "--training-judge-key-env",
+            "none",
+            "--eval-conversations",
+            "0",
+            "--url",
+            "https://looper.example",
+        ]
+    )
+    monkeypatch.setattr(train, "check_judge", AsyncMock())
+    monkeypatch.setattr(ServiceClient.Config, "build", AsyncMock(side_effect=refusal))
+    with pytest.raises(type(refusal)) as raised:
+        await train.main(args)
+    assert raised.value is refusal
+    assert capsys.readouterr().out.endswith(hint)
 
 
 @pytest.mark.parametrize(

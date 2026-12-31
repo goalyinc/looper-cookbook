@@ -98,7 +98,7 @@ passes. When it rejects the reply it drops the second check, and counts its own
 requests alone.
 
 A grading that fails has no score. When its failed question was asked more than
-once, the `JudgeError` carries a note with how many requests it made.
+once, the `JudgeError`'s message ends with how many requests it made.
 
 | File | What it holds |
 |---|---|

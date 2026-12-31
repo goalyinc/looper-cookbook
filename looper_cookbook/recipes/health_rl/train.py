@@ -235,7 +235,7 @@ async def check_judge(
     except JudgeError as error:
         if error.retryable:
             return
-        error.add_note("No data was downloaded and no GPUs were requested.")
+        print("No data was downloaded and no GPUs were requested.", flush=True)
         raise
 
 
@@ -347,14 +347,16 @@ async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[trai
     print("Checking your Looper key and available credits…", flush=True)
     try:
         service = await config.build()
-    except SpendRefused as error:
-        error.add_note(
+    # Hints are printed, not added as notes: IPython 7 doesn't display an exception's notes.
+    except SpendRefused:
+        print(
             "Check your organization’s balance and vouchers in Looper Billing. "
-            "No data was downloaded and no GPUs were requested."
+            "No data was downloaded and no GPUs were requested.",
+            flush=True,
         )
         raise
-    except Unauthenticated as error:
-        error.add_note(f"Check that LOOPER_API_KEY is a valid API key for {args.url}.")
+    except Unauthenticated:
+        print(f"Check that LOOPER_API_KEY is a valid API key for {args.url}.", flush=True)
         raise
     async with service:
         training = await resumed(service, training, args.resume_from, steps=args.steps)
