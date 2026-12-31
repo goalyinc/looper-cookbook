@@ -108,9 +108,9 @@ sampler's from those and `--concurrency`.
     steps. The loss was 2.09 at step 1 and 0.06 to 0.14 over the last
     three, and the checkpoint was 1.14 GB. The run was the same data and
     loop under the recipe's earlier name, `sft_chat`.
-- **`rl_basic`** prints how its first problem is asked, a line per step
-  with its reward and the step its completions came from, the reward over
-  the run's first and last tenth, then its checkpoint.
+- **`rl_basic`** prints how its first problem is asked, the job ID and run ID
+  at the start, a line per step with its reward and the step its completions
+  came from, the reward over the run's first and last tenth, then its checkpoint.
   - **On GSM8K,** with `--steps 12 --batch-size 16` (2026-11-12, a
     rank-32 LoRA of Qwen3.5-9B, its defaults otherwise): the reward was 0.82 at step 1, 0.85 over steps
     1 to 4 and 0.95 over steps 9 to 12. A step took 30 s, and the run

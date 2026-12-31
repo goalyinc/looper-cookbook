@@ -192,6 +192,11 @@ async def main(args: argparse.Namespace) -> None:
         training_client = await service.create_training_client(
             training, expected_steps=args.steps, timeout_s=20 * 60
         )
+        print(
+            f"job {service.session.id}, run {training_client.run_id} "
+            "(the portal's Training tab lists the job)",
+            flush=True,
+        )
         sampler = await training_client.create_sampling_client(
             max_seq_len=longest,
             max_concurrent_sequences=min(args.concurrency, args.batch_size * args.group_size),

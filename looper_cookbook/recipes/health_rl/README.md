@@ -123,6 +123,8 @@ is ready, check whether a save is still uploading before starting over.
 | `--startup-timeout-minutes` | 60 | Positive whole minutes to wait for the trainer, then the same allowance for the sampler. Each wait includes queueing for GPUs and loading the model. |
 | `--learning-rate` | 4e-5 for a LoRA, 1e-6 with `--full` | The run's rate. |
 
+At the start, the recipe prints the job ID and run ID.
+
 The recipe prints one line per report, with the step and then whichever of these metrics the report has. The first line is the HealthBench check before any training. When it trains on the default data, the recipe first prints a note saying so, with Goaly's scores.
 
 | Metric | What it is |

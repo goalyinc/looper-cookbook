@@ -324,6 +324,11 @@ async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[trai
         training_client = await service.create_training_client(
             training, expected_steps=args.steps, timeout_s=startup_timeout_s
         )
+        print(
+            f"job {service.session.id}, run {training_client.run_id} "
+            "(the portal's Training tab lists the job)",
+            flush=True,
+        )
         print("Starting the sampler that generates answers…", flush=True)
         sampling_client = await training_client.create_sampling_client(
             max_seq_len=longest,

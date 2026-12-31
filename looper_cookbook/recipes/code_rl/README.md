@@ -76,6 +76,8 @@ python -m looper_cookbook.recipes.code_rl.train --problems 32 --eval-problems 16
 
 ### What it prints
 
+At the start, the recipe prints the job ID and run ID.
+
 The recipe prints one line per report, with the step and then whichever of these metrics the report has. The first line measures the held-out problems before any training.
 
 | Metric | What it is |
