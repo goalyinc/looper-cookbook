@@ -36,7 +36,8 @@ the cookbook's RL loop. The recipe's page is ``README.md``.
    checks and rubric calls across these steps share the limit set by
    ``--training-judge-concurrency``.
    The run's state is saved every ``--save-every`` steps, and each save is
-   printed.
+   printed. When an error stops the loop, the recipe prints how to resume
+   from the last save.
    ``--resume-from`` starts a new run at the saved step with the saved state.
 6. **The checkpoint.** The recipe saves one and waits until it is uploaded.
 
@@ -59,7 +60,6 @@ import asyncio
 import dataclasses
 import os
 from collections.abc import Mapping, Sequence
-from functools import partial
 from uuid import uuid4
 
 import httpx
@@ -175,6 +175,25 @@ def show(report: train_rl.StepReport, *, notebook_target: int | None = None) -> 
             f"Saved step {report.step}. Once the checkpoint is ready, resume with "
             f"--resume-from {name} and set --steps above {report.step}."
         )
+
+
+def resume_hint(report: train_rl.StepReport, *, steps: int, notebook: bool) -> str:
+    """How to continue to ``steps`` after an error, from ``report``, the last
+    step that saved. In a notebook it gives cell settings instead of flags."""
+    assert report.checkpoint is not None
+    name = report.checkpoint.name
+    if report.step >= steps:
+        return f"Training reached step {steps} and saved it as {name!r} before this error."
+    if notebook:
+        return (
+            f"The last save is step {report.step}. Once {name!r} shows ready_to_use, "
+            "paste these lines into Settings and rerun from there:\n"
+            f"RESUME_FROM = {name!r}\nSTEPS = {steps}"
+        )
+    return (
+        f"The last save is step {report.step}. Once the checkpoint is ready, resume with "
+        f"--resume-from {name} --steps {steps}."
+    )
 
 
 def require_keys(training: str | None, benchmark: str | None) -> None:
@@ -340,8 +359,7 @@ async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[trai
     async with service:
         training = await resumed(service, training, args.resume_from, steps=args.steps)
         if args.resume_from:
-            source = "--learning-rate" if args.learning_rate is not None else "the recipe default"
-            print(f"Learning rate from {source}. Use the same rate as your original run.")
+            print(f"Learning rate {rate:g}, from this run's settings.")
         print(
             "Preparing the tokenizer and data. The first run may need to download them.", flush=True
         )
@@ -398,16 +416,29 @@ async def main(args: argparse.Namespace, *, notebook: bool = False) -> list[trai
             save_every=args.save_every,
             max_policy_lag=args.max_policy_lag,
         )
-        reports = await train_rl_async.train(
-            training_client,
-            sampling_client,
-            dataset,
-            loop_config,
-            formatter=formatter,
-            steps=args.steps,
-            eval_tasks=held_out,
-            on_step=partial(show, notebook_target=args.steps if notebook else None),
-        )
+        saves: list[train_rl.StepReport] = []
+
+        def on_step(report: train_rl.StepReport) -> None:
+            show(report, notebook_target=args.steps if notebook else None)
+            if report.checkpoint is not None:
+                saves.append(report)
+
+        try:
+            reports = await train_rl_async.train(
+                training_client,
+                sampling_client,
+                dataset,
+                loop_config,
+                formatter=formatter,
+                steps=args.steps,
+                eval_tasks=held_out,
+                on_step=on_step,
+            )
+        # Printed, not added as a note: IPython 7 doesn't display an exception's notes.
+        except BaseException:
+            if saves:
+                print(resume_hint(saves[-1], steps=args.steps, notebook=notebook), flush=True)
+            raise
 
         name = args.checkpoint or f"health-rl-{uuid4().hex[:8]}"
         if not any(report.metrics.get("groups_trained", 0) > 0 for report in reports):

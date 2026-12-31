@@ -4,6 +4,7 @@ episode, the line a report prints as, and its flags
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
@@ -14,7 +15,7 @@ from looper_cookbook.environments.coding import TOOLS, CodeTest
 from looper_cookbook.message_formatters.qwen3_5 import Qwen3_5MessageFormatter
 from looper_cookbook.message_formatters.unit_tests import tokenizers
 from looper_cookbook.recipes.code_rl import tasks, train
-from looper_sdk import Full, StateCheckpoint, TrainingConfig, Version
+from looper_sdk import Full, ServiceClient, StateCheckpoint, TrainingConfig, Version
 
 FORMATTER = Qwen3_5MessageFormatter(tokenizers.qwen(), enable_thinking=False)
 TESTS = (CodeTest(input="1", output="1"),)
@@ -58,6 +59,47 @@ def test_a_step_that_saved_prints_the_name_resume_from_takes(
         "Saved step 25. Once the checkpoint is ready, resume with "
         "--resume-from run-1-step-25 and set --steps above 25.\n"
     )
+
+
+def _saved_step(step: int) -> train_rl.StepReport:
+    saved = Mock(spec=StateCheckpoint)
+    saved.name = f"run-1-step-{step}"
+    return train_rl.StepReport(
+        step=step, result=None, version=None, metrics={"reward": 0.5}, checkpoint=saved
+    )
+
+
+def test_the_resume_hint_names_the_last_save_and_the_flags_that_continue_from_it() -> None:
+    assert train.resume_hint(_saved_step(25), steps=100) == (
+        "The last save is step 25. Once the checkpoint is ready, resume with "
+        "--resume-from run-1-step-25 --steps 100."
+    )
+    assert train.resume_hint(_saved_step(100), steps=100) == (
+        "Training reached step 100 and saved it as 'run-1-step-100' before this error."
+    )
+
+
+@pytest.mark.parametrize("saves", [[], [25, 50]], ids=["no save", "two saves"])
+async def test_an_error_in_the_loop_prints_how_to_resume_from_its_last_save(
+    saves: list[int], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = train.arguments().parse_args(["--sandbox", "local", "--eval-problems", "0"])
+    problem = tasks.Problem(question="Echo.", tests=TESTS)
+    monkeypatch.setattr(tasks, "load", lambda *_, **__: [problem])
+    monkeypatch.setattr(train.AutoTokenizer, "from_pretrained", lambda _: tokenizers.qwen())
+    monkeypatch.setattr(ServiceClient.Config, "build", AsyncMock(return_value=AsyncMock()))
+
+    async def loop(*_: Any, on_step: Any, **__: Any) -> list[train_rl.StepReport]:
+        for step in saves:
+            on_step(_saved_step(step))
+        raise RuntimeError("the sampler stopped")
+
+    monkeypatch.setattr(train.train_rl, "train", loop)
+    with pytest.raises(RuntimeError, match="the sampler stopped"):
+        await train.main(args)
+    output = capsys.readouterr().out
+    hint = train.resume_hint(_saved_step(50), steps=args.steps)
+    assert output.endswith(hint + "\n") if saves else "The last save" not in output
 
 
 async def test_resume_starts_at_a_state_save_and_refuses_a_target_it_already_reached() -> None:

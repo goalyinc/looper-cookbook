@@ -63,7 +63,8 @@ the final checkpoint shows `ready_to_use`.
 
 If the judge returns HTTP 402, check the judge provider’s balance. For HTTP 429,
 check its rate limits and quota. After resolving the error, resume from a
-ready checkpoint if available.
+ready checkpoint if available. When an error stops training, the recipe
+prints how to resume from the last save, just above the error.
 
 The recipe asks two judge models, each over a chat-completions API.
 

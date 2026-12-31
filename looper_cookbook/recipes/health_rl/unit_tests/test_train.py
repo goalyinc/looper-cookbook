@@ -140,6 +140,65 @@ def test_a_step_that_saved_prints_the_name_resume_from_takes(
     assert "STEPS = 100" not in capsys.readouterr().out
 
 
+def _saved_step(step: int) -> train_rl.StepReport:
+    saved = Mock(spec=StateCheckpoint)
+    saved.name = f"run-1-step-{step}"
+    return train_rl.StepReport(
+        step=step, result=None, version=None, metrics={"reward": 0.5}, checkpoint=saved
+    )
+
+
+def test_the_resume_hint_names_the_last_save_and_the_settings_that_continue_from_it() -> None:
+    assert train.resume_hint(_saved_step(75), steps=100, notebook=False) == (
+        "The last save is step 75. Once the checkpoint is ready, resume with "
+        "--resume-from run-1-step-75 --steps 100."
+    )
+    assert train.resume_hint(_saved_step(75), steps=100, notebook=True) == (
+        "The last save is step 75. Once 'run-1-step-75' shows ready_to_use, "
+        "paste these lines into Settings and rerun from there:\n"
+        "RESUME_FROM = 'run-1-step-75'\nSTEPS = 100"
+    )
+    for notebook in (False, True):
+        assert train.resume_hint(_saved_step(100), steps=100, notebook=notebook) == (
+            "Training reached step 100 and saved it as 'run-1-step-100' before this error."
+        )
+
+
+@pytest.mark.parametrize("saves", [[], [25, 75]], ids=["no save", "two saves"])
+async def test_an_error_in_the_loop_prints_how_to_resume_from_its_last_save(
+    saves: list[int], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = train.parse(
+        [
+            "--training-judge-url",
+            "https://judge.example/v1",
+            "--training-judge-key-env",
+            "none",
+            "--eval-conversations",
+            "0",
+            "--steps",
+            "100",
+        ]
+    )
+    prompt = tasks.prompt({"prompt": "Is a swollen ankle serious?", "rubric": RUBRIC})
+    monkeypatch.setattr(tasks, "load", lambda _: [prompt])
+    monkeypatch.setattr(train.AutoTokenizer, "from_pretrained", lambda _: tokenizers.qwen())
+    monkeypatch.setattr(train, "check_judge", AsyncMock())
+    monkeypatch.setattr(ServiceClient.Config, "build", AsyncMock(return_value=AsyncMock()))
+
+    async def loop(*_: Any, on_step: Any, **__: Any) -> list[train_rl.StepReport]:
+        for step in saves:
+            on_step(_saved_step(step))
+        raise JudgeError("the judge's API refused the request with HTTP 401", retryable=False)
+
+    monkeypatch.setattr(train.train_rl_async, "train", loop)
+    with pytest.raises(JudgeError):
+        await train.main(args, notebook=True)
+    output = capsys.readouterr().out
+    hint = train.resume_hint(_saved_step(75), steps=100, notebook=True)
+    assert output.endswith(hint + "\n") if saves else "The last save" not in output
+
+
 def test_a_missing_key_stops_the_recipe_before_it_starts(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("TRAINING_JUDGE_API_KEY", raising=False)
     monkeypatch.setenv("BENCHMARK_JUDGE_API_KEY", "sk-test")

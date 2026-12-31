@@ -72,7 +72,7 @@ python -m looper_cookbook.recipes.code_rl.train --problems 32 --eval-problems 16
 | `--max-episode-tokens` | 8192 | The token limit for a whole attempt, counting its prompt, every turn and every tool reply together. |
 | `--public-tests`, `--max-tests` | 2, 32 | How many tests `check_solution` runs, and how many tests a problem keeps. |
 | `--sandbox`, `--image` | `docker`, `python:3.12-slim` | Where programs run. `--sandbox local` runs them as you, with no isolation, so only use it for a model you trust. |
-| `--eval-every`, `--save-every` | none, 25 | How many steps between held-out measurements, and between saves. Each save prints the name `--resume-from` takes. |
+| `--eval-every`, `--save-every` | none, 25 | How many steps between held-out measurements, and between saves. Each save prints the name `--resume-from` takes, and when an error stops training, the recipe prints the flags that resume from the last save. |
 
 ### What it prints
 

@@ -21,6 +21,8 @@ The recipe's page is ``README.md``.
    ``--max-episode-tokens`` tokens each.
 5. **The loop.** ``train_rl.train`` takes ``--steps`` steps, and ``show``
    prints each of its reports as a line.
+   When an error stops the loop, the recipe prints how to resume from the
+   last save.
 6. **The checkpoint.** The recipe saves one and waits until it is uploaded.
 
 **Two token budgets.** ``--max-turn-tokens`` is a turn's: the most tokens the
@@ -120,6 +122,19 @@ def show(report: train_rl.StepReport) -> None:
             f"Saved step {report.step}. Once the checkpoint is ready, resume with "
             f"--resume-from {report.checkpoint.name} and set --steps above {report.step}."
         )
+
+
+def resume_hint(report: train_rl.StepReport, *, steps: int) -> str:
+    """How to continue to ``steps`` after an error, from ``report``, the last
+    step that saved."""
+    assert report.checkpoint is not None
+    name = report.checkpoint.name
+    if report.step >= steps:
+        return f"Training reached step {steps} and saved it as {name!r} before this error."
+    return (
+        f"The last save is step {report.step}. Once the checkpoint is ready, resume with "
+        f"--resume-from {name} --steps {steps}."
+    )
 
 
 async def resumed(
@@ -225,16 +240,29 @@ async def main(args: argparse.Namespace) -> list[train_rl.StepReport]:
             eval_every=args.eval_every,
             save_every=args.save_every,
         )
-        reports = await train_rl.train(
-            training_client,
-            sampling_client,
-            dataset,
-            loop_config,
-            formatter=formatter,
-            steps=args.steps,
-            eval_tasks=held_out,
-            on_step=show,
-        )
+        saves: list[train_rl.StepReport] = []
+
+        def on_step(report: train_rl.StepReport) -> None:
+            show(report)
+            if report.checkpoint is not None:
+                saves.append(report)
+
+        try:
+            reports = await train_rl.train(
+                training_client,
+                sampling_client,
+                dataset,
+                loop_config,
+                formatter=formatter,
+                steps=args.steps,
+                eval_tasks=held_out,
+                on_step=on_step,
+            )
+        # Printed, not added as a note: IPython 7 doesn't display an exception's notes.
+        except BaseException:
+            if saves:
+                print(resume_hint(saves[-1], steps=args.steps), flush=True)
+            raise
 
         name = args.checkpoint or f"code-rl-{uuid4().hex[:8]}"
         saved = await (await training_client.save_state(name)).result(timeout_s=300)
