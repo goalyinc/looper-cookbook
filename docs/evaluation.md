@@ -78,7 +78,7 @@ When and how the loop evaluates:
 - **Before the first step.** The first report is the baseline, which measures the model before anything is trained.
 - **Every `eval_every` steps,** and always after the last step.
 - **On the newest weights.** The loop waits for a step's weights to reach the sampler before it evaluates. So the `eval/reward` in a step's report measures that step's weights.
-- **With the model's most likely answer, unless you say otherwise.** An evaluation samples at temperature 0, with the loop's own token limit per turn. So it measures the model's best answer, the same way every time. To sample differently, set `eval_params` in the loop's config.
+- **At temperature 0, by default.** An evaluation samples at temperature 0, with the loop's own token limit per turn, so the model picks its top token each time. The score can still change between runs. To sample differently, set `eval_params` in the loop's config.
 - **On the sampler you already have.** An evaluation doesn't start anything, or use GPUs of its own. It shares the run's sampler.
 
 So one run's reports show the model before and after training, measured the same way. `train_rl_async` takes `eval_tasks` too.
